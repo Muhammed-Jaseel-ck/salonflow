@@ -14,6 +14,7 @@ import BookingSuccessPage from './pages/BookingSuccessPage';
 import VerifyTokenPage from './pages/VerifyTokenPage';
 import OwnerLoginPage from './pages/OwnerLoginPage';
 import OwnerDashboardPage from './pages/OwnerDashboardPage';
+import OwnerProfitLossPage from './pages/OwnerProfitLossPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -47,6 +48,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <OwnerDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/owner/profit-loss"
+            element={
+              <ProtectedRoute>
+                <OwnerProfitLossPage />
               </ProtectedRoute>
             }
           />

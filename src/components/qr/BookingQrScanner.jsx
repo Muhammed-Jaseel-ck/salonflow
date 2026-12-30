@@ -232,14 +232,6 @@ export default function BookingQrScanner({
 
   return (
     <div className="space-y-6">
-      {/* Honest Frontend Demo Verification Disclaimer */}
-      <div className="rounded-2xl bg-white border border-gold/45 px-4 py-3 flex items-start gap-2.5 text-xs text-charcoal/78">
-        <Info className="h-4 w-4 text-gold shrink-0 mt-0.5" />
-        <p>
-          <strong className="text-forest">Frontend Demo Mode:</strong> QR verification checks opaque booking tokens against local browser records (<code className="font-mono text-[11px]">localStorage</code>). In production, tokens are validated server-side to enforce single-use check-ins across all devices.
-        </p>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Camera Scanner + Manual Reference Lookup */}
         <div className="lg:col-span-6 space-y-5">
@@ -339,35 +331,13 @@ export default function BookingQrScanner({
                   type="text"
                   value={manualQuery}
                   onChange={(e) => setManualQuery(e.target.value)}
-                  placeholder="Enter UC-482978 or sfk_ token..."
+                  placeholder="Enter booking reference or token..."
                   className="w-full rounded-xl border border-forest/20 bg-ivory/40 pl-10 pr-4 py-2.5 text-sm text-charcoal placeholder:text-charcoal/45 focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
                 />
               </div>
               <Button type="submit" variant="primary" size="md" className="w-full sm:w-auto min-h-[44px]">
                 Verify Booking
               </Button>
-            </div>
-
-            {/* Quick demo test chips */}
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-charcoal/55 mr-1">Try demo:</span>
-              {[
-                { label: 'Valid (UC-482978)', value: 'UC-482978' },
-                { label: 'Already In (UC-482934)', value: 'UC-482934' },
-                { label: 'Cancelled (UC-483019)', value: 'UC-483019' },
-              ].map((chip) => (
-                <button
-                  key={chip.value}
-                  type="button"
-                  onClick={() => {
-                    setManualQuery(chip.value);
-                    runVerification(chip.value);
-                  }}
-                  className="rounded-full bg-ivory border border-forest/15 px-2.5 py-1 font-medium text-forest hover:bg-forest hover:text-ivory transition-colors"
-                >
-                  {chip.label}
-                </button>
-              ))}
             </div>
           </form>
         </div>
@@ -515,7 +485,7 @@ export default function BookingQrScanner({
               ) : (
                 <div className="p-6 text-sm text-charcoal/72">
                   Check that the booking reference starts with your shop prefix (e.g.{' '}
-                  <span className="font-mono font-semibold text-forest">UC-482978</span>) or scan a freshly generated booking token QR.
+                  <span className="font-mono font-semibold text-forest">UC-XXXXXX</span>) or scan a valid booking token QR.
                 </div>
               )}
             </div>

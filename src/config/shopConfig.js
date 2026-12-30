@@ -7,35 +7,7 @@ import danielPortraitImg from '../assets/artisan-julian.jpg';
 import devonPortraitImg from '../assets/artisan-devon.jpg';
 import fadeActionImg from '../assets/barber-fade-action.jpg';
 
-import {
-  SHOP_TIMEZONE,
-  computeAppointmentWindow,
-  getISTDateISO,
-} from '../services/availabilityService';
-
-function isoOffset(daysFromToday) {
-  const todayISO = getISTDateISO(new Date());
-  const [y, m, d] = todayISO.split('-').map(Number);
-  const shifted = new Date(Date.UTC(y, m - 1, d + daysFromToday, 6, 0, 0));
-  return getISTDateISO(shifted);
-}
-
-function withWindow(apt) {
-  const window = computeAppointmentWindow({
-    dateISO: apt.date,
-    startTimeLabel: apt.time,
-    durationMinutes: apt.totalDuration,
-  });
-  return {
-    ...apt,
-    timezone: SHOP_TIMEZONE,
-    endTime: window.endTimeLabel,
-    startTimestamp: window.startTimestamp,
-    endTimestamp: window.endTimestamp,
-    startISO: window.startISO,
-    endISO: window.endISO,
-  };
-}
+import { SHOP_TIMEZONE } from '../services/availabilityService';
 
 /**
  * Single source of truth for Urban Cuts Barbershop.
@@ -327,7 +299,7 @@ export const shopConfig = {
     cityStateZip: 'New York, NY 10012',
     phone: '(212) 555-0194',
     phoneHref: 'tel:+12125550194',
-    email: 'hello@urbancutsbarbershop.demo',
+    email: 'hello@urbancutsbarbershop.com',
     instagram: '@urbancutsbarbershop',
     directionsNote: 'Two blocks east of Mercer Station · Street & garage parking nearby.',
   },
@@ -395,120 +367,5 @@ export const shopConfig = {
     password: 'urban2026',
   },
 
-  initialAppointments: [
-    withWindow({
-      id: 'seed-1',
-      reference: 'UC-482910',
-      token: 'sfk_7a9c1e3b5d0284f6a1c3e5d7',
-      customerName: 'Ethan Gallagher',
-      customerPhone: '(212) 555-0142',
-      customerEmail: 'ethan.g@example.com',
-      serviceIds: ['haircut-and-beard'],
-      barberId: 'marcus-hale',
-      date: isoOffset(0),
-      time: '09:30 AM',
-      totalPrice: 250,
-      totalDuration: 50,
-      status: 'completed',
-      checkedInAt: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
-      notes: 'Regular low taper, keep length on top.',
-      source: 'Online',
-      createdAt: isoOffset(-1),
-    }),
-    withWindow({
-      id: 'seed-2',
-      reference: 'UC-482934',
-      token: 'sfk_4e8b2d6f0a193c5e7b9d1f3a',
-      customerName: 'Rohan Mehta',
-      customerPhone: '(212) 555-0188',
-      customerEmail: 'rohan.m@example.com',
-      serviceIds: ['skin-fade', 'hair-wash'],
-      barberId: 'daniel-reid',
-      date: isoOffset(0),
-      time: '11:00 AM',
-      totalPrice: 280,
-      totalDuration: 55,
-      status: 'checked_in',
-      checkedInAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-      notes: 'Mid skin fade, matte clay finish.',
-      source: 'QR Booking',
-      createdAt: isoOffset(-1),
-    }),
-    withWindow({
-      id: 'seed-3',
-      reference: 'UC-482961',
-      token: 'sfk_9c3f1a7d2e4b6081d3f5a7c9',
-      customerName: 'Oliver Bennett',
-      customerPhone: '(212) 555-0163',
-      customerEmail: 'oliver.b@example.com',
-      serviceIds: ['beard-trim', 'head-massage'],
-      barberId: 'devon-brooks',
-      date: isoOffset(0),
-      time: '02:00 PM',
-      totalPrice: 250,
-      totalDuration: 40,
-      status: 'pending',
-      checkedInAt: null,
-      notes: 'First visit — looking to tidy cheek line naturally.',
-      source: 'Online',
-      createdAt: isoOffset(0),
-    }),
-    withWindow({
-      id: 'seed-4',
-      reference: 'UC-482978',
-      token: 'sfk_2b5d8f1a4c7e9032b4d6f8a1',
-      customerName: 'David Carter',
-      customerPhone: '(212) 555-0129',
-      customerEmail: 'david.c@example.com',
-      serviceIds: ['classic-haircut'],
-      barberId: 'marcus-hale',
-      date: isoOffset(0),
-      time: '04:30 PM',
-      totalPrice: 150,
-      totalDuration: 30,
-      status: 'confirmed',
-      checkedInAt: null,
-      notes: 'All scissor cut on sides.',
-      source: 'Walk-in',
-      createdAt: isoOffset(0),
-    }),
-    withWindow({
-      id: 'seed-5',
-      reference: 'UC-483004',
-      token: 'sfk_6d1f4a8c3e9b2057d6f1a4c8',
-      customerName: 'Lucas Fernandez',
-      customerPhone: '(212) 555-0177',
-      customerEmail: 'lucas.f@example.com',
-      serviceIds: ['hair-styling', 'hair-wash'],
-      barberId: 'daniel-reid',
-      date: isoOffset(1),
-      time: '03:00 PM',
-      totalPrice: 200,
-      totalDuration: 35,
-      status: 'confirmed',
-      checkedInAt: null,
-      notes: 'Evening dinner event styling.',
-      source: 'QR Booking',
-      createdAt: isoOffset(0),
-    }),
-    withWindow({
-      id: 'seed-6',
-      reference: 'UC-483019',
-      token: 'sfk_8f2a5c9e1b4d7063f8a2c5e9',
-      customerName: 'Noah Sterling',
-      customerPhone: '(212) 555-0115',
-      customerEmail: 'noah.s@example.com',
-      serviceIds: ['skin-fade'],
-      barberId: 'devon-brooks',
-      date: isoOffset(1),
-      time: '05:00 PM',
-      totalPrice: 200,
-      totalDuration: 40,
-      status: 'cancelled',
-      checkedInAt: null,
-      notes: 'Asked to rebook next week.',
-      source: 'Online',
-      createdAt: isoOffset(-2),
-    }),
-  ],
+  initialAppointments: [],
 };

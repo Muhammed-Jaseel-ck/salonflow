@@ -21,6 +21,7 @@ import {
   CheckCheck,
   LayoutList,
   Scissors,
+  TrendingUp,
 } from 'lucide-react';
 import ShopLogo from '../components/common/ShopLogo';
 import Button from '../components/common/Button';
@@ -85,7 +86,6 @@ export default function OwnerDashboardPage() {
     nowMs,
     updateService,
     resetServices,
-    resetDemoAppointments,
     formatMoney,
   } = useShop();
   const navigate = useNavigate();
@@ -259,18 +259,25 @@ export default function OwnerDashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <Link
+              to="/owner/profit-loss"
+              className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-white/8 px-3 py-2 text-xs font-semibold text-gold hover:bg-gold hover:text-forest transition-colors"
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Profit &amp; Loss</span>
+            </Link>
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-full border border-ivory/20 px-3.5 py-2 text-xs font-medium text-ivory hover:border-gold hover:text-gold transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-ivory/20 px-3.5 py-2 text-xs font-medium text-ivory hover:border-gold hover:text-gold transition-colors"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">View Shop Site</span>
+              <span>View Shop Site</span>
             </Link>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-full bg-gold/18 border border-gold/40 px-3.5 py-2 text-xs font-semibold text-gold hover:bg-gold hover:text-forest transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gold/18 border border-gold/40 px-3 py-2 text-xs font-semibold text-gold hover:bg-gold hover:text-forest transition-colors"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sign Out</span>
@@ -298,14 +305,10 @@ export default function OwnerDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={resetDemoAppointments}
-              className="inline-flex items-center gap-1.5 rounded-full border border-forest/20 bg-white px-4 py-2.5 text-xs font-semibold text-forest hover:bg-ivory transition-colors"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset Demo Data
-            </button>
+            <Button to="/owner/profit-loss" variant="outline" size="md">
+              <TrendingUp className="h-4 w-4 text-gold" />
+              Profit &amp; Loss
+            </Button>
             <Button variant="primary" size="md" onClick={() => setWalkInOpen(true)}>
               <Plus className="h-4 w-4 text-gold" />
               Add Walk-In
@@ -319,7 +322,7 @@ export default function OwnerDashboardPage() {
             {
               label: 'Total Bookings',
               value: kpis.totalCount,
-              sub: 'All local demo records',
+              sub: 'All appointments',
               Icon: LayoutList,
             },
             {
@@ -894,7 +897,7 @@ export default function OwnerDashboardPage() {
             <div className="p-4 sm:p-6 border-b border-forest/10 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
-                  Audit Log (Local Demo)
+                  Appointment Log
                 </p>
                 <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-forest leading-tight">
                   Appointment History

@@ -218,7 +218,7 @@ export default function BookingPage() {
     } catch (err) {
       setIsSubmitting(false);
       setFormError(
-        err?.message || 'Could not save your demo booking. Please try again.'
+        err?.message || 'Could not save your booking. Please try again.'
       );
     }
   };
@@ -422,11 +422,11 @@ export default function BookingPage() {
               </div>
             </div>
 
-            {/* Step 3: Date & Demo Time Slot */}
+            {/* Step 3: Date & Time Slot */}
             <div className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_6px_22px_rgba(7,59,50,0.03)] space-y-6">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-forest text-gold text-xs font-semibold tabular-nums">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-forest text-gold text-xs font-semibold tabular-nums">
                     03
                   </span>
                   <div>
@@ -434,7 +434,7 @@ export default function BookingPage() {
                       Date &amp; Time Slot
                     </h2>
                     <p className="text-xs text-charcoal/60">
-                      Live availability reflects existing demo bookings.
+                      Live availability updates automatically.
                     </p>
                   </div>
                 </div>
@@ -597,7 +597,7 @@ export default function BookingPage() {
                     Your Contact Details
                   </h2>
                   <p className="text-xs text-charcoal/60">
-                    Used only for your demo appointment confirmation.
+                    Used only for your appointment confirmation.
                   </p>
                 </div>
               </div>
@@ -781,7 +781,7 @@ export default function BookingPage() {
 
               <p className="flex items-center justify-center gap-1.5 text-[11px] text-ivory/60 text-center">
                 <ShieldCheck className="h-3.5 w-3.5 text-gold shrink-0" />
-                Demo booking saved locally &middot; No payment required
+                No advance payment required &middot; Pay in shop
               </p>
             </div>
 

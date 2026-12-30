@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, LockKeyhole, ArrowLeft, Sparkles, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole, ArrowLeft, AlertCircle } from 'lucide-react';
 import ShopLogo from '../components/common/ShopLogo';
 import Button from '../components/common/Button';
 import { useShop } from '../context/ShopContext';
@@ -29,12 +29,6 @@ export default function OwnerLoginPage() {
     } else {
       setError(res.error);
     }
-  };
-
-  const fillDemo = () => {
-    setEmail(shop.ownerDemo.email);
-    setPassword(shop.ownerDemo.password);
-    setError('');
   };
 
   return (
@@ -109,26 +103,6 @@ export default function OwnerLoginPage() {
             </p>
           </div>
 
-          {/* Demo Credentials Helper Card */}
-          <div className="rounded-2xl bg-white border border-gold/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-            <div className="text-xs space-y-1">
-              <p className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.14em] text-forest">
-                <Sparkles className="h-3.5 w-3.5 text-gold" />
-                Demo Credentials
-              </p>
-              <p className="text-charcoal/75 font-mono text-[11px]">
-                {shop.ownerDemo.email} / {shop.ownerDemo.password}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={fillDemo}
-              className="shrink-0 rounded-full bg-ivory border border-forest/20 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest hover:bg-forest hover:text-ivory transition-colors"
-            >
-              Auto-Fill
-            </button>
-          </div>
-
           {/* Form */}
           <form onSubmit={handleSubmit} className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_14px_38px_rgba(7,59,50,0.06)] space-y-5">
             <div>
@@ -149,7 +123,7 @@ export default function OwnerLoginPage() {
                   setEmail(e.target.value);
                   if (error) setError('');
                 }}
-                placeholder="owner@urbancuts.demo"
+                placeholder="you@example.com"
                 className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
               />
             </div>
@@ -173,7 +147,7 @@ export default function OwnerLoginPage() {
                     setPassword(e.target.value);
                     if (error) setError('');
                   }}
-                  placeholder="Enter demo password"
+                  placeholder="Enter your password"
                   className="w-full rounded-xl border border-forest/20 bg-ivory/35 pl-4 pr-11 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
                 />
                 <button
@@ -200,7 +174,7 @@ export default function OwnerLoginPage() {
           </form>
 
           <p className="text-center text-xs text-charcoal/55">
-            Client-side demo authentication &middot; Powered by{' '}
+            Owner Portal &middot; Powered by{' '}
             <strong className="text-forest">{shop.platformName}</strong>
           </p>
         </div>

@@ -121,7 +121,7 @@ export function verifyBookingTokenLocal({ rawInput, appointments = [] }) {
   if (!booking) {
     return {
       state: 'not_found',
-      message: 'No booking matches this QR token or reference in local demo records.',
+      message: 'No booking matches this QR token or reference.',
       booking: null,
       lookupType: parsed.kind,
       query: parsed.value,
@@ -161,7 +161,7 @@ export function verifyBookingTokenLocal({ rawInput, appointments = [] }) {
 
   return {
     state: 'valid',
-    message: 'Valid demo appointment — ready to check in.',
+    message: 'Valid appointment — ready to check in.',
     booking,
     lookupType: parsed.kind,
     isLocalDemo: true,

@@ -254,7 +254,7 @@ export default function BookingSuccessPage() {
                   {booking.token}
                 </p>
                 <p className="text-[10px] text-charcoal/52 leading-relaxed">
-                  Demo verification checks local browser records only.
+                  Present this token at the front desk for check-in.
                 </p>
               </div>
             </aside>
@@ -283,7 +283,7 @@ export default function BookingSuccessPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-charcoal/58">
-              <span>Test scanning or entering {booking.reference} inside the Owner Dashboard.</span>
+              <span>Present your booking reference or QR token when you arrive.</span>
               <Link
                 to="/owner/login"
                 className="inline-flex items-center gap-1 font-semibold text-forest hover:text-charcoal"

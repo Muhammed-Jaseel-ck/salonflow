@@ -14,10 +14,22 @@ import {
 
 const ShopContext = createContext(null);
 
-const APPOINTMENTS_KEY = `salonflow_${shopConfig.id}_appointments_v5`;
+const APPOINTMENTS_KEY = `salonflow_${shopConfig.id}_appointments_v6`;
 const OWNER_SESSION_KEY = `salonflow_${shopConfig.id}_owner_v1`;
 const LAST_BOOKING_KEY = `salonflow_${shopConfig.id}_last_booking_v1`;
 const SERVICES_KEY = `salonflow_${shopConfig.id}_services_v1`;
+const EXPENSES_KEY = `salonflow_${shopConfig.id}_expenses_v1`;
+
+function loadExpenses() {
+  try {
+    const raw = localStorage.getItem(EXPENSES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadServices(defaultServices) {
   try {
@@ -99,6 +111,7 @@ function loadLastBooking(appointmentsList) {
 export function ShopProvider({ children, config = shopConfig }) {
   const [appointments, setAppointments] = useState(loadInitialAppointments);
   const [services, setServices] = useState(() => loadServices(config.services));
+  const [expenses, setExpenses] = useState(loadExpenses);
   const [ownerSession, setOwnerSession] = useState(loadOwnerSession);
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [lastBooking, setLastBooking] = useState(() => loadLastBooking(appointments));
@@ -122,6 +135,32 @@ export function ShopProvider({ children, config = shopConfig }) {
       // ignore storage errors
     }
   }, [services]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXPENSES_KEY, JSON.stringify(expenses));
+    } catch {
+      // ignore storage errors
+    }
+  }, [expenses]);
+
+  const addExpense = useCallback(({ title, category, amount, date, notes = '' }) => {
+    const record = {
+      id: `exp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      title: String(title || '').trim(),
+      category: category || 'Other',
+      amount: Math.max(0, Number(amount) || 0),
+      date: date || getISTDateISO(new Date()),
+      notes: String(notes || '').trim(),
+      createdAt: new Date().toISOString(),
+    };
+    setExpenses((prev) => [record, ...prev]);
+    return record;
+  }, []);
+
+  const deleteExpense = useCallback((id) => {
+    setExpenses((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   const refreshAvailabilityNow = useCallback(() => {
     setNowMs(Date.now());
@@ -394,7 +433,7 @@ export function ShopProvider({ children, config = shopConfig }) {
     (id) => {
       const target = appointments.find((apt) => apt.id === id);
       if (!target) {
-        return { ok: false, reason: 'Booking not found in local demo records.' };
+        return { ok: false, reason: 'Booking not found.' };
       }
       if (target.status === 'cancelled') {
         return { ok: false, reason: 'Cancelled bookings cannot be checked in.' };
@@ -474,11 +513,6 @@ export function ShopProvider({ children, config = shopConfig }) {
     setAppointments((prev) => prev.filter((apt) => apt.id !== id));
   }, []);
 
-  const resetDemoAppointments = useCallback(() => {
-    setAppointments(config.initialAppointments);
-    setNowMs(Date.now());
-  }, [config.initialAppointments]);
-
   const loginOwner = useCallback(
     (email, password) => {
       const validEmail = email.trim().toLowerCase() === config.ownerDemo.email.toLowerCase();
@@ -493,7 +527,7 @@ export function ShopProvider({ children, config = shopConfig }) {
         setOwnerSession(session);
         return { ok: true, session };
       }
-      return { ok: false, error: 'Invalid demo email or password. Use the credentials shown below.' };
+      return { ok: false, error: 'Invalid email or password.' };
     },
     [config.ownerDemo]
   );
@@ -511,6 +545,9 @@ export function ShopProvider({ children, config = shopConfig }) {
     () => ({
       shop: mergedShop,
       appointments,
+      expenses,
+      addExpense,
+      deleteExpense,
       nowMs,
       refreshAvailabilityNow,
       ownerSession,
@@ -533,7 +570,6 @@ export function ShopProvider({ children, config = shopConfig }) {
       updateAppointmentStatus,
       rescheduleAppointment,
       deleteAppointment,
-      resetDemoAppointments,
       loginOwner,
       logoutOwner,
       formatMoney,
@@ -541,6 +577,9 @@ export function ShopProvider({ children, config = shopConfig }) {
     [
       mergedShop,
       appointments,
+      expenses,
+      addExpense,
+      deleteExpense,
       nowMs,
       refreshAvailabilityNow,
       ownerSession,
@@ -561,7 +600,6 @@ export function ShopProvider({ children, config = shopConfig }) {
       updateAppointmentStatus,
       rescheduleAppointment,
       deleteAppointment,
-      resetDemoAppointments,
       loginOwner,
       logoutOwner,
       formatMoney,

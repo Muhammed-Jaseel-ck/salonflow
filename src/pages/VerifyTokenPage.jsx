@@ -45,7 +45,7 @@ export default function VerifyTokenPage() {
           <div className="rounded-xl bg-ivory/60 border border-gold/40 px-4 py-3 text-left flex items-start gap-2.5 text-xs text-charcoal/75">
             <Info className="h-4 w-4 text-gold shrink-0 mt-0.5" />
             <span>
-              Present this QR code at the front desk to check in via the shop&rsquo;s Owner Scanner. (Demo verification uses local browser records.)
+              Present this QR code at the front desk to check in via the shop&rsquo;s Owner Scanner.
             </span>
           </div>
 

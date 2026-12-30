@@ -134,8 +134,6 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} {shop.name}. All rights reserved.
           </p>
           <p className="inline-flex items-center gap-2">
-            <span>Demo shop website</span>
-            <span className="h-3 w-px bg-ivory/20" aria-hidden="true" />
             <span>
               Powered by <strong className="font-semibold text-gold">{shop.platformName}</strong>
             </span>

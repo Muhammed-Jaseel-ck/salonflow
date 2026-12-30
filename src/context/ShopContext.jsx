@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { shopConfig } from '../config/shopConfig';
 import {
   api,
@@ -127,18 +127,31 @@ function loadLastBooking() {
   }
 }
 
+function getInitialSlugFromPath(defaultSlug) {
+  if (typeof window === 'undefined') return defaultSlug;
+  const path = window.location.pathname || '';
+  const tenantMatch = path.match(/^\/(?:s|shop)\/([^/]+)/i);
+  if (tenantMatch?.[1]) {
+    return decodeURIComponent(tenantMatch[1]);
+  }
+  return defaultSlug;
+}
+
 export function ShopProvider({ children, config = shopConfig }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
   const [salons, setSalons] = useState([]);
-  const [activeSlug, setActiveSlug] = useState(config.slug || 'urban-cuts');
+  const [activeSlug, setActiveSlug] = useState(() =>
+    getInitialSlugFromPath(config.slug || 'urban-cuts')
+  );
   const [backendSalon, setBackendSalon] = useState(null);
   const [backendServices, setBackendServices] = useState(null);
   const [backendStaff, setBackendStaff] = useState(null);
   const [dailySummary, setDailySummary] = useState(null);
   const [salonLoading, setSalonLoading] = useState(true);
   const [apiError, setApiError] = useState('');
+  const bundleReqIdRef = useRef(0);
 
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [lastBooking, setLastBookingState] = useState(loadLastBooking);
@@ -195,6 +208,7 @@ export function ShopProvider({ children, config = shopConfig }) {
   const loadSalonBundle = useCallback(
     async (slugOverride) => {
       const targetSlug = slugOverride || activeSlug || config.slug || 'urban-cuts';
+      const reqId = ++bundleReqIdRef.current;
       setSalonLoading(true);
       setApiError('');
       try {
@@ -205,15 +219,20 @@ export function ShopProvider({ children, config = shopConfig }) {
           api.listStaff({ salon_slug: targetSlug }).catch(() => []),
           fetchDailySummary(targetSlug).catch(() => null),
         ]);
+        // Discard stale responses if user navigated to another tenant mid-flight
+        if (reqId !== bundleReqIdRef.current) return;
         if (Array.isArray(salonList)) setSalons(salonList);
         setBackendSalon(salonDetail);
         setBackendServices(Array.isArray(servicesList) ? servicesList : []);
         setBackendStaff(Array.isArray(staffList) ? staffList : []);
         setDailySummary(summary);
       } catch (err) {
+        if (reqId !== bundleReqIdRef.current) return;
         setApiError(err?.detail || 'Could not load live salon catalog.');
       } finally {
-        setSalonLoading(false);
+        if (reqId === bundleReqIdRef.current) {
+          setSalonLoading(false);
+        }
       }
     },
     [activeSlug, config.slug]
@@ -358,6 +377,13 @@ export function ShopProvider({ children, config = shopConfig }) {
     const currencySymbol =
       backendSalon?.branding?.currencySymbol || config.currencySymbol || '₹';
 
+    const firstService = services[0] || null;
+    const phoneDisplay = backendSalon?.contact_phone || config.contact.phone;
+    const phoneHref =
+      !isPrimaryUrbanCuts && backendSalon?.contact_phone
+        ? `tel:${backendSalon.contact_phone.replace(/[^+0-9]/g, '')}`
+        : config.contact.phoneHref;
+
     return {
       ...config,
       id: backendSalon?.id || config.id,
@@ -376,6 +402,22 @@ export function ShopProvider({ children, config = shopConfig }) {
         accentText: isPrimaryUrbanCuts ? config.logo.accentText : 'Salon',
         monogram: deriveInitials(shortName) || config.logo.monogram,
       },
+      hero: isPrimaryUrbanCuts
+        ? config.hero
+        : {
+            ...config.hero,
+            subtitle: backendSalon?.description || config.hero.subtitle,
+            featuredCardTitle: firstService?.name || config.hero.featuredCardTitle,
+            featuredCardMeta: firstService
+              ? `${firstService.durationMinutes} min · ${currencySymbol}${firstService.price}`
+              : config.hero.featuredCardMeta,
+          },
+      about: isPrimaryUrbanCuts
+        ? config.about
+        : {
+            ...config.about,
+            lead: backendSalon?.description || config.about.lead,
+          },
       contact: {
         ...config.contact,
         addressLine1: backendSalon?.address || config.contact.addressLine1,
@@ -384,7 +426,8 @@ export function ShopProvider({ children, config = shopConfig }) {
             ? config.contact.cityStateZip
             : backendSalon.city
           : config.contact.cityStateZip,
-        phone: backendSalon?.contact_phone || config.contact.phone,
+        phone: phoneDisplay,
+        phoneHref,
         email: backendSalon?.contact_email || config.contact.email,
       },
       services,

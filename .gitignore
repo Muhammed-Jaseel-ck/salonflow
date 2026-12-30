@@ -3,3 +3,22 @@ dist
 dist-ssr
 *.local
 .DS_Store
+
+# Environment variables
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Python & Django
+backend/.venv/
+backend/staticfiles/
+backend/media/
+backend/__pycache__/
+**/__pycache__/
+*.py[cod]
+backend/.pytest_cache/
+backend/test_db.sqlite3*
+backend/db.sqlite3-journal

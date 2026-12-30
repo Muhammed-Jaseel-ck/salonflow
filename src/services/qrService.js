@@ -12,6 +12,7 @@
  */
 
 const TOKEN_PREFIX = 'sfk_';
+const BACKEND_TOKEN_PREFIX = 'sf-';
 
 /**
  * Generates an opaque, URL-safe unique booking token containing zero personal data.
@@ -35,7 +36,7 @@ export function buildShopBookingUrl(shopConfig) {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://urbancuts.salonflow.demo';
+      : 'http://localhost:5173';
   const slug = shopConfig?.slug || shopConfig?.id || 'urban-cuts';
   return `${origin}/shop/${slug}/book`;
 }
@@ -44,21 +45,21 @@ export function buildShopBookingUrl(shopConfig) {
  * Builds an opaque booking verification URL for a customer's Booking Token QR.
  * Contains ONLY the opaque token — never customer name, phone, email, or price.
  */
-export function buildBookingVerificationUrl(shopConfig, token) {
+export function buildBookingVerificationUrl(_shopConfig, token) {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://urbancuts.salonflow.demo';
-  const slug = shopConfig?.slug || shopConfig?.id || 'urban-cuts';
-  return `${origin}/shop/${slug}/verify?token=${encodeURIComponent(token)}`;
+      : 'http://localhost:5173';
+  return `${origin}/verify/${encodeURIComponent(token || '')}`;
 }
 
 /**
  * Parses a scanned QR string or manual input into a normalized lookup query.
  * Supports:
- *   1. Full verification URL (`.../verify?token=sfk_...`)
- *   2. Raw opaque token (`sfk_...`)
- *   3. Human-readable booking reference (`UC-482910`)
+ *   1. Full backend verification URL (`.../verify/SF-XXXX`)
+ *   2. Legacy verification URL (`.../verify?token=sfk_...`)
+ *   3. Raw opaque token (`SF-...` or `sfk_...`)
+ *   4. Human-readable booking reference (`UC-482910`)
  */
 export function parseVerificationInput(rawValue) {
   const trimmed = String(rawValue || '').trim();
@@ -79,7 +80,15 @@ export function parseVerificationInput(rawValue) {
     }
   }
 
-  if (trimmed.toLowerCase().startsWith(TOKEN_PREFIX)) {
+  const verifyPathMatch = trimmed.match(/\/verify\/([^?&#/\s]+)/i);
+  if (verifyPathMatch?.[1]) {
+    return { kind: 'token', value: decodeURIComponent(verifyPathMatch[1]).trim() };
+  }
+
+  if (
+    trimmed.toLowerCase().startsWith(TOKEN_PREFIX) ||
+    trimmed.toLowerCase().startsWith(BACKEND_TOKEN_PREFIX)
+  ) {
     return { kind: 'token', value: trimmed };
   }
 

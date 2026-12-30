@@ -11,9 +11,62 @@
  * prevent simultaneous conflicting bookings across multiple devices.
  */
 
+import { api } from './apiClient';
+
 export const SHOP_TIMEZONE = 'Asia/Kolkata';
 const IST_OFFSET = '+05:30';
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/**
+ * Converts a 24-hour "HH:MM" (or "HH:MM:SS") backend string into "hh:mm AM/PM".
+ * Leaves already-formatted 12-hour strings unchanged.
+ */
+export function format24hTo12h(timeStr) {
+  if (!timeStr) return '';
+  const cleaned = String(timeStr).trim();
+  if (/AM|PM/i.test(cleaned)) return cleaned;
+  const match = cleaned.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return cleaned;
+  const hour24 = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour24) || !Number.isFinite(minute)) return cleaned;
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${period}`;
+}
+
+/**
+ * Calls the authoritative Django availability endpoint (/api/availability/).
+ * Returns { salon_id, salon_slug, service_id, duration_minutes, date, timezone, slots, notes }.
+ */
+export async function fetchLiveAvailability({
+  salonId,
+  salonSlug,
+  serviceId,
+  staffId,
+  date,
+}) {
+  const params = {
+    service_id: serviceId,
+    date,
+  };
+  if (salonId) {
+    params.salon_id = salonId;
+  } else if (salonSlug) {
+    params.salon_slug = salonSlug;
+  }
+  if (staffId && staffId !== 'any') {
+    params.staff_id = staffId;
+  }
+  return api.getAvailability(params);
+}
+
+/**
+ * Fetches the public-safe daily summary (/api/salons/:id_or_slug/daily-summary/).
+ */
+export async function fetchDailySummary(idOrSlug, params) {
+  return api.getDailySummary(idOrSlug, params);
+}
 
 /**
  * Returns YYYY-MM-DD in Asia/Kolkata regardless of the user's OS timezone.

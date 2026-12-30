@@ -255,35 +255,12 @@ export default function AuthPage({ defaultMode = 'login' }) {
             </Button>
           </form>
 
-          {/* Quick Demo Fill Helpers */}
-          {mode === 'login' && (
-            <div className="rounded-2xl bg-white/80 border border-forest/10 p-4 space-y-2.5 text-xs">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-forest/70">
-                Demo Quick Sign-In
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: 'Customer', e: 'arjun@customer.demo', p: 'Customer#2026' },
-                  { label: 'Owner', e: 'owner@urbancuts.demo', p: 'UrbanOwner#2026' },
-                  { label: 'Staff', e: 'julian@urbancuts.demo', p: 'StaffPass#2026' },
-                  { label: 'Super Admin', e: 'admin@salonflow.app', p: 'AdminPass#2026' },
-                ].map((acc) => (
-                  <button
-                    key={acc.label}
-                    type="button"
-                    onClick={() => {
-                      setEmail(acc.e);
-                      setPassword(acc.p);
-                      setError('');
-                    }}
-                    className="rounded-full border border-forest/18 bg-ivory px-3 py-1 text-[11px] font-semibold text-forest hover:bg-forest hover:text-ivory transition-colors"
-                  >
-                    {acc.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <p className="text-center text-xs text-charcoal/58">
+            Own a barbershop or salon?{' '}
+            <Link to="/register-salon" className="font-semibold text-forest underline underline-offset-2">
+              Register your salon
+            </Link>
+          </p>
         </div>
       </div>
     </div>

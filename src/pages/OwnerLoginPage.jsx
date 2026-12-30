@@ -1,33 +1,58 @@
 import React, { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, LockKeyhole, ArrowLeft, AlertCircle } from 'lucide-react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, EyeOff, LockKeyhole, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
 import ShopLogo from '../components/common/ShopLogo';
 import Button from '../components/common/Button';
 import { useShop } from '../context/ShopContext';
 
+function resolveDestination(user, nextParam) {
+  if (nextParam) return nextParam;
+  if (user?.role === 'super_admin') return '/admin';
+  if (user?.role === 'salon_owner') return '/owner/dashboard';
+  if (user?.role === 'staff') return '/staff';
+  return '/my-bookings';
+}
+
 export default function OwnerLoginPage() {
-  const { shop, ownerSession, loginOwner } = useShop();
+  const { shop, user, authLoading, login } = useShop();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  if (ownerSession) {
-    return <Navigate to="/owner/dashboard" replace />;
+  const nextParam = searchParams.get('next') || location.state?.from || '';
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-ivory flex items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-gold" />
+      </div>
+    );
   }
 
-  const destination = location.state?.from || '/owner/dashboard';
+  if (user) {
+    return <Navigate to={resolveDestination(user, nextParam)} replace />;
+  }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = loginOwner(email, password);
-    if (res.ok) {
-      navigate(destination, { replace: true });
-    } else {
-      setError(res.error);
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const res = await login(email, password);
+      if (res.ok) {
+        navigate(resolveDestination(res.user, nextParam), { replace: true });
+      } else {
+        setError(res.error || 'Invalid email or password.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -50,7 +75,7 @@ export default function OwnerLoginPage() {
             <ShopLogo logo={shop.logo} tone="light" size="md" />
           </Link>
           <span className="rounded-full border border-gold/40 bg-white/8 px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
-            Owner Portal
+            Staff &amp; Owner Console
           </span>
         </div>
 
@@ -60,10 +85,10 @@ export default function OwnerLoginPage() {
             Manage Your Chairs
           </div>
           <h1 className="font-editorial text-5xl font-medium leading-[1.05] text-ivory">
-            Every booking, barber &amp; walk-in in one calm view.
+            Every booking, live queue &amp; report in one calm view.
           </h1>
           <p className="text-sm leading-relaxed text-ivory/75">
-            Review incoming online appointments, confirm pending requests, reschedule slots, and add walk-in guests seamlessly.
+            Sign in with your SalonFlow owner, staff, or administrator account to review bookings, scan QR tokens, and manage schedules.
           </p>
         </div>
 
@@ -96,15 +121,17 @@ export default function OwnerLoginPage() {
               <LockKeyhole className="h-5 w-5" />
             </div>
             <h2 className="font-editorial text-4xl font-medium text-forest leading-tight">
-              Owner Sign In
+              Console Sign In
             </h2>
             <p className="mt-2 text-sm text-charcoal/70">
-              Sign in to manage appointments for <strong className="text-forest">{shop.name}</strong>.
+              Sign in to access your portal for <strong className="text-forest">{shop.name}</strong>.
             </p>
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_14px_38px_rgba(7,59,50,0.06)] space-y-5">
+          <form
+            onSubmit={handleSubmit}
+            className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_14px_38px_rgba(7,59,50,0.06)] space-y-5"
+          >
             <div>
               <label
                 htmlFor="owner-email"
@@ -168,13 +195,20 @@ export default function OwnerLoginPage() {
               </div>
             )}
 
-            <Button type="submit" variant="primary" size="lg" className="w-full min-h-[48px]">
-              Enter Owner Dashboard
+            <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full min-h-[48px]">
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-gold" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                'Sign In to Portal'
+              )}
             </Button>
           </form>
 
           <p className="text-center text-xs text-charcoal/55">
-            Owner Portal &middot; Powered by{' '}
+            Protected by JWT authentication &middot; Powered by{' '}
             <strong className="text-forest">{shop.platformName}</strong>
           </p>
         </div>

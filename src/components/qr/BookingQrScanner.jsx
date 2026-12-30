@@ -16,9 +16,10 @@ import {
   Scissors,
   Info,
 } from 'lucide-react';
-import Button from '../common/Button';
-import { verifyBookingTokenLocal } from '../../services/qrService';
+import Button from '../components/common/Button';
+import { parseVerificationInput } from '../../services/qrService';
 import { formatReadableDate } from '../../context/ShopContext';
+import { format24hTo12h } from '../../services/availabilityService';
 
 const SCANNER_ELEMENT_ID = 'salonflow-qr-reader';
 
@@ -67,24 +68,60 @@ const RESULT_META = {
   },
 };
 
+function classifyBackendBooking(booking) {
+  if (!booking) {
+    return {
+      state: 'not_found',
+      message: 'No booking matches this QR token.',
+      booking: null,
+    };
+  }
+  if (booking.status === 'cancelled' || booking.status === 'rejected' || booking.status === 'no_show') {
+    return {
+      state: 'cancelled',
+      message: `This appointment is ${booking.status.replace('_', ' ')} and cannot be checked in.`,
+      booking,
+    };
+  }
+  if (booking.status === 'checked_in' || booking.status === 'in_progress') {
+    return {
+      state: 'already_checked_in',
+      message: 'Guest is already checked in.',
+      booking,
+    };
+  }
+  if (booking.status === 'completed') {
+    return {
+      state: 'completed',
+      message: 'This appointment has already been completed.',
+      booking,
+    };
+  }
+  return {
+    state: 'valid',
+    message: 'Verified on server — ready to check in.',
+    booking,
+  };
+}
+
 /**
  * Reusable Owner QR Scanner & Manual Lookup component powered by `html5-qrcode`.
- * Verifies opaque tokens or booking references via `qrService.verifyBookingTokenLocal`.
+ * Calls async server-side `onVerify(token)` and `onCheckIn(bookingId, addToQueue)`.
  */
 export default function BookingQrScanner({
-  appointments,
-  getServiceById,
-  getBarberById,
   formatMoney,
+  onVerify,
   onCheckIn,
 }) {
   const scannerRef = useRef(null);
   const activeScanRef = useRef(false);
 
-  const [cameraState, setCameraState] = useState('idle'); // idle | starting | scanning | error
+  const [cameraState, setCameraState] = useState('idle');
   const [cameraError, setCameraError] = useState('');
   const [manualQuery, setManualQuery] = useState('');
-  const [lastRawInput, setLastRawInput] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [addToQueue, setAddToQueue] = useState(true);
   const [verificationResult, setVerificationResult] = useState(null);
   const [checkInMessage, setCheckInMessage] = useState('');
 
@@ -96,12 +133,10 @@ export default function BookingQrScanner({
       return;
     }
     try {
-      if (instance.isScanning) {
-        await instance.stop();
-      }
+      if (instance.isScanning) await instance.stop();
       instance.clear();
     } catch {
-      // ignore stop errors on already-stopped tracks
+      // ignore stop errors
     } finally {
       scannerRef.current = null;
       setCameraState('idle');
@@ -113,9 +148,7 @@ export default function BookingQrScanner({
       const instance = scannerRef.current;
       if (instance) {
         try {
-          if (instance.isScanning) {
-            instance.stop().catch(() => {});
-          }
+          if (instance.isScanning) instance.stop().catch(() => {});
           instance.clear();
         } catch {
           // ignore unmount cleanup issues
@@ -125,22 +158,42 @@ export default function BookingQrScanner({
     };
   }, []);
 
-  // Re-verify automatically when appointments update (e.g. right after Check In)
-  useEffect(() => {
-    if (!lastRawInput) return;
-    setVerificationResult(
-      verifyBookingTokenLocal({ rawInput: lastRawInput, appointments })
-    );
-  }, [appointments, lastRawInput]);
-
   const runVerification = useCallback(
-    (rawInput) => {
+    async (rawInput) => {
       setCheckInMessage('');
-      setLastRawInput(rawInput);
-      const res = verifyBookingTokenLocal({ rawInput, appointments });
-      setVerificationResult(res);
+      const parsed = parseVerificationInput(rawInput);
+      if (parsed.kind === 'empty') {
+        setVerificationResult({
+          state: 'invalid_input',
+          message: 'Please scan a booking QR code or enter a token.',
+          booking: null,
+        });
+        return;
+      }
+
+      setVerifying(true);
+      try {
+        const res = await onVerify(parsed.value);
+        if (res?.ok && res.booking) {
+          setVerificationResult(classifyBackendBooking(res.booking));
+        } else {
+          setVerificationResult({
+            state: 'not_found',
+            message: res?.error || 'No booking matches this token for your salon.',
+            booking: null,
+          });
+        }
+      } catch (err) {
+        setVerificationResult({
+          state: 'not_found',
+          message: err?.detail || 'Server verification failed.',
+          booking: null,
+        });
+      } finally {
+        setVerifying(false);
+      }
     },
-    [appointments]
+    [onVerify]
   );
 
   const startCamera = async () => {
@@ -163,8 +216,8 @@ export default function BookingQrScanner({
         { facingMode: 'environment' },
         {
           fps: 10,
-          qrbox: (viewfinderWidth, viewfinderHeight) => {
-            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+          qrbox: (vw, vh) => {
+            const minEdge = Math.min(vw, vh);
             const size = Math.max(150, Math.min(240, Math.floor(minEdge * 0.72)));
             return { width: size, height: size };
           },
@@ -176,9 +229,7 @@ export default function BookingQrScanner({
           runVerification(decodedText);
           stopCamera();
         },
-        () => {
-          // ignore continuous frame decode misses
-        }
+        () => {}
       );
 
       setCameraState('scanning');
@@ -189,35 +240,33 @@ export default function BookingQrScanner({
       const message = String(err?.message || err || '');
       if (message.toLowerCase().includes('permission') || message.toLowerCase().includes('notallowed')) {
         setCameraError(
-          'Camera permission was denied. Allow camera access in your browser settings, or enter the booking reference manually.'
-        );
-      } else if (message.toLowerCase().includes('notfound') || message.toLowerCase().includes('device')) {
-        setCameraError(
-          'No camera was detected on this device. You can verify any booking using the manual reference lookup.'
+          'Camera permission was denied. Allow camera access or enter the booking token manually.'
         );
       } else {
-        setCameraError(
-          message ||
-            'Could not start the camera scanner. Please use manual booking reference lookup below.'
-        );
+        setCameraError(message || 'Could not start camera scanner. Use manual lookup below.');
       }
     }
   };
 
-  const handleManualSubmit = (e) => {
-    e.preventDefault();
-    runVerification(manualQuery);
-  };
-
-  const handleCheckInClick = () => {
+  const handleCheckInClick = async () => {
     if (!verificationResult?.booking || verificationResult.state !== 'valid') return;
-    const result = onCheckIn(verificationResult.booking.id);
-    if (result?.ok) {
-      setCheckInMessage(
-        `${verificationResult.booking.customerName} (${verificationResult.booking.reference}) is now checked in.`
-      );
-    } else if (result?.reason) {
-      setCheckInMessage(result.reason);
+    setCheckingIn(true);
+    try {
+      const result = await onCheckIn(verificationResult.booking.id, addToQueue);
+      if (result?.ok) {
+        if (result.booking) {
+          setVerificationResult(classifyBackendBooking(result.booking));
+        }
+        setCheckInMessage(
+          `${verificationResult.booking.customer_name} (${verificationResult.booking.booking_token}) checked in${
+            addToQueue ? ' & added to live queue.' : '.'
+          }`
+        );
+      } else if (result?.error) {
+        setCheckInMessage(result.error);
+      }
+    } finally {
+      setCheckingIn(false);
     }
   };
 
@@ -225,17 +274,11 @@ export default function BookingQrScanner({
     ? RESULT_META[verificationResult.state] || RESULT_META.not_found
     : null;
   const booking = verificationResult?.booking || null;
-  const barber = booking ? getBarberById(booking.barberId) : null;
-  const servicesList = booking
-    ? booking.serviceIds.map((id) => getServiceById(id)?.name).filter(Boolean).join(', ')
-    : '';
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Camera Scanner + Manual Reference Lookup */}
         <div className="lg:col-span-6 space-y-5">
-          {/* Camera Card */}
           <div className="rounded-[24px] bg-white border border-forest/12 p-4 sm:p-6 shadow-[0_8px_28px_rgba(7,59,50,0.04)] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -251,7 +294,7 @@ export default function BookingQrScanner({
                 <button
                   type="button"
                   onClick={stopCamera}
-                  className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-ivory hover:bg-forest transition-colors"
+                  className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-ivory"
                 >
                   <CameraOff className="h-3.5 w-3.5" />
                   Stop Camera
@@ -261,7 +304,7 @@ export default function BookingQrScanner({
                   type="button"
                   onClick={startCamera}
                   disabled={cameraState === 'starting'}
-                  className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory hover:bg-charcoal transition-colors disabled:opacity-60"
+                  className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory disabled:opacity-60"
                 >
                   {cameraState === 'starting' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-gold" />
@@ -273,9 +316,7 @@ export default function BookingQrScanner({
               )}
             </div>
 
-            {/* Scanner Viewport */}
             <div className="relative rounded-2xl overflow-hidden bg-forest/95 border border-gold/30 min-h-[260px] flex items-center justify-center">
-              {/* Target mount node for html5-qrcode */}
               <div
                 id={SCANNER_ELEMENT_ID}
                 className={`w-full ${cameraState === 'scanning' || cameraState === 'starting' ? 'block' : 'hidden'}`}
@@ -288,7 +329,7 @@ export default function BookingQrScanner({
                   </span>
                   <p className="text-sm font-medium">Ready to scan customer QR token</p>
                   <p className="text-xs text-ivory/68 leading-relaxed">
-                    Tap <strong className="text-gold">Start Camera</strong> and grant browser permission, or use manual lookup below.
+                    Tap <strong className="text-gold">Start Camera</strong> or use manual token lookup below.
                   </p>
                 </div>
               )}
@@ -305,44 +346,41 @@ export default function BookingQrScanner({
             </div>
           </div>
 
-          {/* Manual Reference / Opaque Token Lookup */}
           <form
-            onSubmit={handleManualSubmit}
+            onSubmit={(e) => {
+              e.preventDefault();
+              runVerification(manualQuery);
+            }}
             className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-6 shadow-[0_8px_28px_rgba(7,59,50,0.04)] space-y-4"
           >
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
-                Manual Fallback
+                Server Verification
               </p>
               <h3 className="font-editorial text-2xl font-medium text-forest leading-tight">
-                Lookup Reference or Token
+                Lookup Booking Token
               </h3>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
               <div className="relative flex-1">
                 <Search className="h-4 w-4 text-forest/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <label htmlFor="scanner-manual-ref" className="sr-only">
-                  Booking reference or opaque token
-                </label>
                 <input
                   id="scanner-manual-ref"
-                  name="manualRef"
                   type="text"
                   value={manualQuery}
                   onChange={(e) => setManualQuery(e.target.value)}
-                  placeholder="Enter booking reference or token..."
+                  placeholder="Enter booking token (e.g. SF-...)"
                   className="w-full rounded-xl border border-forest/20 bg-ivory/40 pl-10 pr-4 py-2.5 text-sm text-charcoal placeholder:text-charcoal/45 focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
                 />
               </div>
-              <Button type="submit" variant="primary" size="md" className="w-full sm:w-auto min-h-[44px]">
-                Verify Booking
+              <Button type="submit" variant="primary" size="md" disabled={verifying} className="w-full sm:w-auto min-h-[44px]">
+                {verifying ? <Loader2 className="h-4 w-4 animate-spin text-gold" /> : 'Verify Token'}
               </Button>
             </div>
           </form>
         </div>
 
-        {/* Right: Verification Result & Check-In Action */}
         <div className="lg:col-span-6">
           {!verificationResult ? (
             <div className="rounded-[24px] bg-white border border-dashed border-forest/25 p-10 text-center space-y-3">
@@ -350,17 +388,16 @@ export default function BookingQrScanner({
                 <UserCheck className="h-6 w-6 text-gold" />
               </span>
               <h3 className="font-editorial text-3xl font-medium text-forest">
-                Awaiting Scan or Reference
+                Awaiting Scan or Token
               </h3>
               <p className="text-sm text-charcoal/65 max-w-sm mx-auto leading-relaxed">
-                Scan a customer&rsquo;s booking QR token or enter their reference code to inspect status and check them in.
+                Scan a customer&rsquo;s QR token or paste their token code to verify directly against the live database.
               </p>
             </div>
           ) : (
             <div
               className={`rounded-[26px] border overflow-hidden shadow-[0_16px_44px_rgba(7,59,50,0.09)] animate-fade-up ${resultMeta.wrapper}`}
             >
-              {/* Status Banner */}
               <div className={`px-6 py-5 flex items-center gap-3 ${resultMeta.banner}`}>
                 <resultMeta.Icon className={`h-6 w-6 shrink-0 ${resultMeta.iconClass}`} />
                 <div>
@@ -376,18 +413,18 @@ export default function BookingQrScanner({
                   <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-forest/10">
                     <div>
                       <p className="font-mono text-xs font-semibold text-forest/70">
-                        {booking.reference} &middot; {booking.source}
+                        {booking.booking_token}
                       </p>
                       <h4 className="font-editorial text-3xl font-medium text-forest mt-0.5">
-                        {booking.customerName}
+                        {booking.customer_name}
                       </h4>
                       <p className="text-xs text-charcoal/65 tabular-nums mt-0.5">
-                        {booking.customerPhone}
-                        {booking.customerEmail ? ` · ${booking.customerEmail}` : ''}
+                        {booking.customer_phone}
+                        {booking.customer_email ? ` · ${booking.customer_email}` : ''}
                       </p>
                     </div>
                     <span className="font-editorial text-3xl font-semibold text-forest tabular-nums">
-                      {formatMoney(booking.totalPrice)}
+                      {formatMoney(booking.price_snapshot)}
                     </span>
                   </div>
 
@@ -395,35 +432,25 @@ export default function BookingQrScanner({
                     <div className="flex items-start gap-2.5">
                       <Scissors className="h-4 w-4 text-gold shrink-0 mt-0.5" />
                       <div>
-                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">
-                          Service
-                        </p>
-                        <p className="font-semibold text-forest text-sm mt-0.5">
-                          {servicesList}
-                        </p>
+                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">Service</p>
+                        <p className="font-semibold text-forest text-sm mt-0.5">{booking.service_name}</p>
                       </div>
                     </div>
 
                     <div className="flex items-start gap-2.5">
                       <User className="h-4 w-4 text-gold shrink-0 mt-0.5" />
                       <div>
-                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">
-                          Barber
-                        </p>
-                        <p className="font-semibold text-forest text-sm mt-0.5">
-                          {barber?.name || 'Assigned Barber'}
-                        </p>
+                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">Barber</p>
+                        <p className="font-semibold text-forest text-sm mt-0.5">{booking.staff_name}</p>
                       </div>
                     </div>
 
                     <div className="flex items-start gap-2.5">
                       <Calendar className="h-4 w-4 text-gold shrink-0 mt-0.5" />
                       <div>
-                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">
-                          Date
-                        </p>
+                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">Date</p>
                         <p className="font-semibold text-forest text-sm mt-0.5">
-                          {formatReadableDate(booking.date)}
+                          {formatReadableDate(booking.local_date)}
                         </p>
                       </div>
                     </div>
@@ -431,21 +458,19 @@ export default function BookingQrScanner({
                     <div className="flex items-start gap-2.5">
                       <Clock className="h-4 w-4 text-gold shrink-0 mt-0.5" />
                       <div>
-                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">
-                          Time &amp; Duration
-                        </p>
+                        <p className="uppercase tracking-[0.14em] text-charcoal/50 font-semibold">Time</p>
                         <p className="font-semibold text-forest text-sm tabular-nums mt-0.5">
-                          {booking.endTime ? `${booking.time} – ${booking.endTime}` : booking.time} ({booking.totalDuration} min)
+                          {format24hTo12h(booking.local_start_time)} – {format24hTo12h(booking.local_end_time)} ({booking.duration_snapshot}m)
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  {booking.checkedInAt && (
+                  {booking.checked_in_at && (
                     <div className="rounded-xl bg-ivory border border-gold/40 px-4 py-2.5 text-xs text-forest">
                       Checked in at{' '}
                       <strong className="tabular-nums">
-                        {new Date(booking.checkedInAt).toLocaleString()}
+                        {new Date(booking.checked_in_at).toLocaleString()}
                       </strong>
                     </div>
                   )}
@@ -457,19 +482,31 @@ export default function BookingQrScanner({
                     </div>
                   )}
 
-                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-                    <span className="font-mono text-[10px] text-charcoal/45 truncate max-w-[200px]">
-                      Token: {booking.token || 'N/A'}
-                    </span>
+                  {verificationResult.state === 'valid' && (
+                    <label className="flex items-center gap-2 text-xs text-charcoal/80 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={addToQueue}
+                        onChange={(e) => setAddToQueue(e.target.checked)}
+                        className="rounded border-forest/30 accent-forest"
+                      />
+                      <span>Also add checked-in customer to live queue</span>
+                    </label>
+                  )}
 
+                  <div className="pt-1 flex justify-end">
                     <Button
                       variant="primary"
                       size="lg"
                       className="w-full sm:w-auto min-h-[46px]"
-                      disabled={verificationResult.state !== 'valid'}
+                      disabled={verificationResult.state !== 'valid' || checkingIn}
                       onClick={handleCheckInClick}
                     >
-                      <UserCheck className="h-4 w-4 text-gold" />
+                      {checkingIn ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-gold" />
+                      ) : (
+                        <UserCheck className="h-4 w-4 text-gold" />
+                      )}
                       <span>
                         {verificationResult.state === 'already_checked_in'
                           ? 'Already Checked In'
@@ -484,8 +521,7 @@ export default function BookingQrScanner({
                 </div>
               ) : (
                 <div className="p-6 text-sm text-charcoal/72">
-                  Check that the booking reference starts with your shop prefix (e.g.{' '}
-                  <span className="font-mono font-semibold text-forest">UC-XXXXXX</span>) or scan a valid booking token QR.
+                  Verify that the customer&rsquo;s token belongs to your salon or scan their Booking Token QR code directly.
                 </div>
               )}
             </div>

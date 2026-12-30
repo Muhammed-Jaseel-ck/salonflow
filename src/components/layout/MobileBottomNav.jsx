@@ -8,8 +8,18 @@ import { useShop } from '../../context/ShopContext';
  * Uses the official SalonFlow palette: Charcoal glass, Ivory icons, Champagne Gold active state.
  */
 export default function MobileBottomNav() {
-  const { ownerSession } = useShop();
+  const { user } = useShop();
   const location = useLocation();
+
+  const accountTo = !user
+    ? '/login'
+    : user.role === 'super_admin'
+    ? '/admin'
+    : user.role === 'salon_owner'
+    ? '/owner/dashboard'
+    : user.role === 'staff'
+    ? '/staff'
+    : '/my-bookings';
 
   const items = [
     {
@@ -26,18 +36,24 @@ export default function MobileBottomNav() {
     },
     {
       label: 'Book',
-      to: '/shop/urban-cuts/book',
+      to: '/book',
       Icon: Calendar,
       isActive:
         location.pathname === '/book' ||
-        location.pathname.includes('/shop/') && location.pathname.endsWith('/book') ||
+        (location.pathname.includes('/shop/') && location.pathname.endsWith('/book')) ||
+        location.pathname.endsWith('/book') ||
         location.pathname === '/booking-success',
     },
     {
-      label: 'Owner',
-      to: ownerSession ? '/owner/dashboard' : '/owner/login',
+      label: user ? 'Account' : 'Sign In',
+      to: accountTo,
       Icon: User,
-      isActive: location.pathname.startsWith('/owner'),
+      isActive:
+        location.pathname.startsWith('/owner') ||
+        location.pathname.startsWith('/my-bookings') ||
+        location.pathname.startsWith('/login') ||
+        location.pathname.startsWith('/staff') ||
+        location.pathname.startsWith('/admin'),
     },
   ];
 

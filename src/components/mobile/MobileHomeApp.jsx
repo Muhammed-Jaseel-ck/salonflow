@@ -120,10 +120,10 @@ export default function MobileHomeApp() {
   const handleBookService = (serviceId) => {
     setSelectedServiceIds([serviceId]);
     const params = new URLSearchParams();
-    params.set('service', serviceId);
+    params.set('service', String(serviceId));
     if (selectedDate) params.set('date', selectedDate);
     if (selectedTime) params.set('time', selectedTime);
-    navigate(`/shop/urban-cuts/book?${params.toString()}`, {
+    navigate(`/shop/${shop.slug || 'urban-cuts'}/book?${params.toString()}`, {
       state: { serviceId },
     });
   };

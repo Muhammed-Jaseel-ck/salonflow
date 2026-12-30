@@ -15,8 +15,28 @@ const PUBLIC_LINKS = [
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { shop, ownerSession } = useShop();
+  const { shop, user } = useShop();
   const location = useLocation();
+
+  const accountDestination = !user
+    ? '/login'
+    : user.role === 'super_admin'
+    ? '/admin'
+    : user.role === 'salon_owner'
+    ? '/owner/dashboard'
+    : user.role === 'staff'
+    ? '/staff'
+    : '/my-bookings';
+
+  const accountLabel = !user
+    ? 'Sign In'
+    : user.role === 'super_admin'
+    ? 'Admin'
+    : user.role === 'salon_owner'
+    ? 'Dashboard'
+    : user.role === 'staff'
+    ? 'Staff Portal'
+    : 'My Bookings';
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -94,11 +114,11 @@ export default function Navbar() {
             <span className="h-4 w-px bg-forest/15" aria-hidden="true" />
 
             <Link
-              to={ownerSession ? '/owner/dashboard' : '/owner/login'}
+              to={accountDestination}
               className="inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.04em] text-forest/85 hover:text-forest transition-colors"
             >
               <LockKeyhole className="h-3.5 w-3.5 text-gold" />
-              <span>{ownerSession ? 'Dashboard' : 'Owner'}</span>
+              <span>{accountLabel}</span>
             </Link>
 
             <Button to="/book" variant="primary" size="sm" className="px-5 py-2.5">
@@ -162,12 +182,12 @@ export default function Navbar() {
                   </Link>
                 ))}
                 <Link
-                  to={ownerSession ? '/owner/dashboard' : '/owner/login'}
+                  to={accountDestination}
                   className="py-4 font-editorial text-2xl text-gold hover:text-ivory transition-colors flex items-center justify-between"
                 >
                   <span className="inline-flex items-center gap-2">
                     <LockKeyhole className="h-4 w-4" />
-                    {ownerSession ? 'Owner Dashboard' : 'Owner Login'}
+                    {accountLabel}
                   </span>
                   <span className="text-gold/70 text-sm font-sans">&rarr;</span>
                 </Link>

@@ -1,59 +1,105 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { shopConfig } from '../config/shopConfig';
-import { generateOpaqueBookingToken } from '../services/qrService';
+import {
+  api,
+  clearStoredTokens,
+  getStoredTokens,
+  setStoredTokens,
+} from '../services/apiClient';
 import {
   SHOP_TIMEZONE,
   getISTDateISO,
   getUpcomingISTDates,
   formatISTReadableDate,
-  computeAppointmentWindow,
   getSlotAvailability,
-  validateBookingWindow,
   getAppointmentSlotState,
+  fetchDailySummary,
 } from '../services/availabilityService';
 
 const ShopContext = createContext(null);
+const LAST_BOOKING_KEY = 'salonflow_last_booking_v2';
 
-const APPOINTMENTS_KEY = `salonflow_${shopConfig.id}_appointments_v6`;
-const OWNER_SESSION_KEY = `salonflow_${shopConfig.id}_owner_v1`;
-const LAST_BOOKING_KEY = `salonflow_${shopConfig.id}_last_booking_v1`;
-const SERVICES_KEY = `salonflow_${shopConfig.id}_services_v1`;
-const EXPENSES_KEY = `salonflow_${shopConfig.id}_expenses_v1`;
-
-function loadExpenses() {
-  try {
-    const raw = localStorage.getItem(EXPENSES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function slugifyName(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\+/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
-function loadServices(defaultServices) {
-  try {
-    const raw = localStorage.getItem(SERVICES_KEY);
-    if (!raw) return defaultServices;
-    const saved = JSON.parse(raw);
-    if (!Array.isArray(saved) || saved.length === 0) return defaultServices;
-    // Merge onto defaults so local asset imports always remain valid
-    return defaultServices.map((def) => {
-      const override = saved.find((item) => item.id === def.id);
-      if (!override) return def;
-      const minutes = Number(override.durationMinutes) || def.durationMinutes;
-      return {
-        ...def,
-        price: Number.isFinite(Number(override.price)) ? Number(override.price) : def.price,
-        durationMinutes: minutes,
-        duration: `${minutes} min`,
-        durationLabel: `${minutes} minutes`,
-        active: override.active !== undefined ? Boolean(override.active) : true,
-      };
-    });
-  } catch {
-    return defaultServices;
-  }
+function deriveInitials(name) {
+  return String(name || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+}
+
+function normalizeBackendService(srv, fallbackServices, fallbackImg) {
+  const match = fallbackServices.find(
+    (def) =>
+      def.name.toLowerCase() === String(srv.name || '').toLowerCase() ||
+      def.id === slugifyName(srv.name)
+  );
+  const minutes = Number(srv.duration_minutes) || match?.durationMinutes || 30;
+  const price = Number(srv.price);
+  return {
+    id: srv.id,
+    slug: match?.id || slugifyName(srv.name),
+    salon_id: srv.salon_id,
+    name: srv.name,
+    category: srv.category || match?.category || 'cuts',
+    durationMinutes: minutes,
+    duration_minutes: minutes,
+    duration: `${minutes} min`,
+    durationLabel: `${minutes} minutes`,
+    price: Number.isFinite(price) ? price : match?.price || 0,
+    popular: match?.popular ?? false,
+    active: srv.is_active !== false,
+    is_active: srv.is_active !== false,
+    sort_order: srv.sort_order ?? 0,
+    staff_ids: Array.isArray(srv.staff_ids) ? srv.staff_ids : [],
+    image: match?.image || fallbackImg,
+    imagePosition: match?.imagePosition || 'object-center',
+    imageAlt: match?.imageAlt || srv.name,
+    shortDescription: srv.description || match?.shortDescription || '',
+    description: srv.description || match?.shortDescription || '',
+    includes: match?.includes || ['Style consultation', 'Precision service', 'Clean finish'],
+  };
+}
+
+function normalizeBackendStaff(member, fallbackBarbers) {
+  const lowerAvatar = String(member.avatar_url || '').toLowerCase();
+  const lowerName = String(member.display_name || '').toLowerCase();
+  const match = fallbackBarbers.find((b) => {
+    const first = b.name.split(' ')[0].toLowerCase();
+    if (lowerAvatar && (lowerAvatar.includes(first) || lowerAvatar.includes('julian') && first === 'daniel')) {
+      return true;
+    }
+    return b.name.toLowerCase() === lowerName || first === lowerName.split(' ')[0];
+  });
+
+  const isUrl = /^https?:\/\//i.test(String(member.avatar_url || ''));
+  return {
+    id: member.id,
+    salon_id: member.salon_id,
+    name: member.display_name,
+    display_name: member.display_name,
+    initials: deriveInitials(member.display_name),
+    role: member.job_title || match?.role || 'Stylist',
+    job_title: member.job_title || match?.role || 'Stylist',
+    experience: match?.experience || 'Experienced Stylist',
+    specialty: match?.specialty || member.job_title || 'Precision Grooming',
+    bio: member.bio || match?.bio || '',
+    image: isUrl ? member.avatar_url : match?.image || fallbackBarbers[0]?.image,
+    is_active: member.is_active !== false,
+    booking_eligible: member.booking_eligible !== false,
+    service_ids: Array.isArray(member.service_ids) ? member.service_ids : [],
+    commission_rate: member.commission_rate,
+    email: member.email,
+    phone: member.phone,
+  };
 }
 
 export function toISODate(dateObj) {
@@ -72,101 +118,117 @@ export function formatReadableDate(iso, nowMs = Date.now()) {
   return formatISTReadableDate(iso, nowMs);
 }
 
-function loadInitialAppointments() {
+function loadLastBooking() {
   try {
-    const raw = localStorage.getItem(APPOINTMENTS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore storage errors and fall back to seed data
-  }
-  return shopConfig.initialAppointments;
-}
-
-function loadOwnerSession() {
-  try {
-    const raw = localStorage.getItem(OWNER_SESSION_KEY);
+    const raw = localStorage.getItem(LAST_BOOKING_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function loadLastBooking(appointmentsList) {
-  try {
-    const raw = localStorage.getItem(LAST_BOOKING_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.id) {
-      return appointmentsList.find((a) => a.id === parsed.id) || parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
-}
-
 export function ShopProvider({ children, config = shopConfig }) {
-  const [appointments, setAppointments] = useState(loadInitialAppointments);
-  const [services, setServices] = useState(() => loadServices(config.services));
-  const [expenses, setExpenses] = useState(loadExpenses);
-  const [ownerSession, setOwnerSession] = useState(loadOwnerSession);
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const [salons, setSalons] = useState([]);
+  const [activeSlug, setActiveSlug] = useState(config.slug || 'urban-cuts');
+  const [backendSalon, setBackendSalon] = useState(null);
+  const [backendServices, setBackendServices] = useState(null);
+  const [backendStaff, setBackendStaff] = useState(null);
+  const [dailySummary, setDailySummary] = useState(null);
+  const [salonLoading, setSalonLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
+
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
-  const [lastBooking, setLastBooking] = useState(() => loadLastBooking(appointments));
+  const [lastBooking, setLastBookingState] = useState(loadLastBooking);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const mergedShop = useMemo(
-    () => ({ ...config, services }),
-    [config, services]
-  );
-
-  useEffect(() => {
+  const setLastBooking = useCallback((record) => {
+    setLastBookingState(record);
     try {
-      const persistable = services.map((s) => ({
-        id: s.id,
-        price: s.price,
-        durationMinutes: s.durationMinutes,
-        active: s.active !== false,
-      }));
-      localStorage.setItem(SERVICES_KEY, JSON.stringify(persistable));
+      if (record) {
+        localStorage.setItem(LAST_BOOKING_KEY, JSON.stringify(record));
+      } else {
+        localStorage.removeItem(LAST_BOOKING_KEY);
+      }
     } catch {
-      // ignore storage errors
+      // ignore storage failures
     }
-  }, [services]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(EXPENSES_KEY, JSON.stringify(expenses));
-    } catch {
-      // ignore storage errors
-    }
-  }, [expenses]);
-
-  const addExpense = useCallback(({ title, category, amount, date, notes = '' }) => {
-    const record = {
-      id: `exp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      title: String(title || '').trim(),
-      category: category || 'Other',
-      amount: Math.max(0, Number(amount) || 0),
-      date: date || getISTDateISO(new Date()),
-      notes: String(notes || '').trim(),
-      createdAt: new Date().toISOString(),
-    };
-    setExpenses((prev) => [record, ...prev]);
-    return record;
-  }, []);
-
-  const deleteExpense = useCallback((id) => {
-    setExpenses((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
   const refreshAvailabilityNow = useCallback(() => {
     setNowMs(Date.now());
   }, []);
 
-  // Live clock refresh + focus/visibility recalculation + cross-tab localStorage sync
+  // Hydrate authenticated user from stored JWT on initial mount
+  const refreshUser = useCallback(async () => {
+    const tokens = getStoredTokens();
+    if (!tokens?.access && !tokens?.refresh) {
+      setUser(null);
+      setAuthLoading(false);
+      return null;
+    }
+    try {
+      const profile = await api.getMe();
+      setUser(profile);
+      return profile;
+    } catch {
+      clearStoredTokens();
+      setUser(null);
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshUser();
+    const handleAuthCleared = () => {
+      setUser(null);
+    };
+    window.addEventListener('salonflow:auth-cleared', handleAuthCleared);
+    return () => window.removeEventListener('salonflow:auth-cleared', handleAuthCleared);
+  }, [refreshUser]);
+
+  // Load approved salons directory + active salon bundle (services, staff, summary)
+  const loadSalonBundle = useCallback(
+    async (slugOverride) => {
+      const targetSlug = slugOverride || activeSlug || config.slug || 'urban-cuts';
+      setSalonLoading(true);
+      setApiError('');
+      try {
+        const [salonList, salonDetail, servicesList, staffList, summary] = await Promise.all([
+          api.listSalons().catch(() => []),
+          api.getSalon(targetSlug),
+          api.listServices({ salon_slug: targetSlug }).catch(() => []),
+          api.listStaff({ salon_slug: targetSlug }).catch(() => []),
+          fetchDailySummary(targetSlug).catch(() => null),
+        ]);
+        if (Array.isArray(salonList)) setSalons(salonList);
+        setBackendSalon(salonDetail);
+        setBackendServices(Array.isArray(servicesList) ? servicesList : []);
+        setBackendStaff(Array.isArray(staffList) ? staffList : []);
+        setDailySummary(summary);
+      } catch (err) {
+        setApiError(err?.detail || 'Could not load live salon catalog.');
+      } finally {
+        setSalonLoading(false);
+      }
+    },
+    [activeSlug, config.slug]
+  );
+
+  useEffect(() => {
+    loadSalonBundle(activeSlug);
+  }, [activeSlug, loadSalonBundle]);
+
+  const setActiveSalonSlug = useCallback((slug) => {
+    if (!slug) return;
+    setActiveSlug((prev) => (prev === slug ? prev : slug));
+  }, []);
+
+  // Periodic live clock refresh for IST displays
   useEffect(() => {
     const intervalMs = config.booking?.autoRefreshMs || 15000;
     const timer = window.setInterval(() => {
@@ -175,124 +237,204 @@ export function ShopProvider({ children, config = shopConfig }) {
 
     const handleFocus = () => setNowMs(Date.now());
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        setNowMs(Date.now());
-      }
+      if (document.visibilityState === 'visible') setNowMs(Date.now());
     };
-    const handleStorage = (event) => {
-      if (event.key === APPOINTMENTS_KEY && event.newValue) {
-        try {
-          const synced = JSON.parse(event.newValue);
-          if (Array.isArray(synced)) {
-            setAppointments(synced);
-            setNowMs(Date.now());
-          }
-        } catch {
-          // ignore malformed storage updates
-        }
-      }
-    };
-
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('storage', handleStorage);
-
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('storage', handleStorage);
     };
   }, [config.booking?.autoRefreshMs]);
 
-  useEffect(() => {
+  // Auth actions
+  const login = useCallback(async (email, password) => {
     try {
-      localStorage.setItem(APPOINTMENTS_KEY, JSON.stringify(appointments));
-    } catch {
-      // ignore quota/private-mode failures
+      const res = await api.login({ email: email.trim(), password });
+      setStoredTokens({ access: res.access, refresh: res.refresh });
+      setUser(res.user);
+      return { ok: true, user: res.user };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err?.detail || 'Invalid email or password.',
+      };
     }
-  }, [appointments]);
+  }, []);
 
-  useEffect(() => {
+  const register = useCallback(async (payload) => {
     try {
-      if (lastBooking) {
-        localStorage.setItem(LAST_BOOKING_KEY, JSON.stringify(lastBooking));
-      }
-    } catch {
-      // ignore quota/private-mode failures
+      const res = await api.register(payload);
+      setStoredTokens({ access: res.access, refresh: res.refresh });
+      setUser(res.user);
+      return { ok: true, user: res.user };
+    } catch (err) {
+      const fieldMsg =
+        err?.errors && typeof err.errors === 'object'
+          ? Object.values(err.errors).flat().join(' ')
+          : '';
+      return {
+        ok: false,
+        error: fieldMsg || err?.detail || 'Could not create account.',
+      };
     }
-  }, [lastBooking]);
+  }, []);
 
-  useEffect(() => {
-    try {
-      if (ownerSession) {
-        localStorage.setItem(OWNER_SESSION_KEY, JSON.stringify(ownerSession));
-      } else {
-        localStorage.removeItem(OWNER_SESSION_KEY);
+  const logout = useCallback(async () => {
+    const tokens = getStoredTokens();
+    if (tokens?.refresh) {
+      try {
+        await api.logout(tokens.refresh);
+      } catch {
+        // clear tokens regardless
       }
-    } catch {
-      // ignore quota/private-mode failures
     }
-  }, [ownerSession]);
+    clearStoredTokens();
+    setUser(null);
+  }, []);
+
+  // Memberships derived from authenticated JWT profile
+  const ownerMembership = useMemo(() => {
+    if (!user) return null;
+    const active = (user.memberships || []).find((m) => m.role === 'owner' && m.is_active);
+    if (active) return active;
+    if (user.role === 'super_admin' && backendSalon) {
+      return {
+        salon_id: backendSalon.id,
+        salon_name: backendSalon.name,
+        salon_slug: backendSalon.slug,
+        role: 'owner',
+        is_active: true,
+      };
+    }
+    return null;
+  }, [user, backendSalon]);
+
+  const staffMembership = useMemo(() => {
+    if (!user) return null;
+    return (user.staff_profiles || []).find((sp) => sp.is_active) || null;
+  }, [user]);
+
+  const ownerSession = useMemo(() => {
+    if (!user) return null;
+    if (user.role === 'salon_owner' || user.role === 'super_admin' || ownerMembership) {
+      return {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        email: user.email,
+      };
+    }
+    return null;
+  }, [user, ownerMembership]);
+
+  // Merge live backend salon/services/staff cleanly onto editorial shopConfig visuals
+  const mergedShop = useMemo(() => {
+    const isPrimaryUrbanCuts =
+      !backendSalon || backendSalon.slug === config.slug;
+
+    const services =
+      backendServices !== null && backendServices.length > 0
+        ? backendServices.map((srv) =>
+            normalizeBackendService(srv, config.services, config.images.loungeWide)
+          )
+        : isPrimaryUrbanCuts
+        ? config.services
+        : [];
+
+    const barbers =
+      backendStaff !== null && backendStaff.length > 0
+        ? backendStaff.map((member) => normalizeBackendStaff(member, config.barbers))
+        : isPrimaryUrbanCuts
+        ? config.barbers
+        : [];
+
+    const salonName = backendSalon?.name || config.name;
+    const shortName = backendSalon
+      ? backendSalon.name.replace(/\s+(Barbershop|Salon|Lounge|Atelier)$/i, '')
+      : config.shortName;
+
+    const currencySymbol =
+      backendSalon?.branding?.currencySymbol || config.currencySymbol || '₹';
+
+    return {
+      ...config,
+      id: backendSalon?.id || config.id,
+      slug: backendSalon?.slug || config.slug,
+      name: salonName,
+      shortName,
+      timezone: backendSalon?.timezone || config.booking?.timezone || SHOP_TIMEZONE,
+      currencySymbol,
+      approval_status: backendSalon?.approval_status || 'approved',
+      slot_increment_minutes: backendSalon?.slot_increment_minutes ?? 15,
+      buffer_minutes: backendSalon?.buffer_minutes ?? 0,
+      cancellation_cutoff_minutes: backendSalon?.cancellation_cutoff_minutes ?? 60,
+      logo: {
+        ...config.logo,
+        primaryText: isPrimaryUrbanCuts ? config.logo.primaryText : shortName,
+        accentText: isPrimaryUrbanCuts ? config.logo.accentText : 'Salon',
+        monogram: deriveInitials(shortName) || config.logo.monogram,
+      },
+      contact: {
+        ...config.contact,
+        addressLine1: backendSalon?.address || config.contact.addressLine1,
+        cityStateZip: backendSalon?.city
+          ? isPrimaryUrbanCuts
+            ? config.contact.cityStateZip
+            : backendSalon.city
+          : config.contact.cityStateZip,
+        phone: backendSalon?.contact_phone || config.contact.phone,
+        email: backendSalon?.contact_email || config.contact.email,
+      },
+      services,
+      barbers,
+      booking: {
+        ...config.booking,
+        timezone: backendSalon?.timezone || config.booking?.timezone || SHOP_TIMEZONE,
+      },
+    };
+  }, [config, backendSalon, backendServices, backendStaff]);
 
   const getServiceById = useCallback(
-    (id) => services.find((s) => s.id === id) || null,
-    [services]
+    (idOrSlug) => {
+      if (idOrSlug === null || idOrSlug === undefined || idOrSlug === '') return null;
+      return (
+        mergedShop.services.find(
+          (s) => String(s.id) === String(idOrSlug) || s.slug === String(idOrSlug)
+        ) || null
+      );
+    },
+    [mergedShop.services]
   );
 
   const getBarberById = useCallback(
-    (id) => config.barbers.find((b) => b.id === id) || null,
-    [config.barbers]
+    (id) => mergedShop.barbers.find((b) => String(b.id) === String(id)) || null,
+    [mergedShop.barbers]
   );
-
-  const updateService = useCallback((id, patch) => {
-    setServices((prev) =>
-      prev.map((srv) => {
-        if (srv.id !== id) return srv;
-        const nextMinutes =
-          patch.durationMinutes !== undefined
-            ? Math.max(5, Math.min(240, Number(patch.durationMinutes) || srv.durationMinutes))
-            : srv.durationMinutes;
-        const nextPrice =
-          patch.price !== undefined
-            ? Math.max(0, Number(patch.price) || 0)
-            : srv.price;
-        return {
-          ...srv,
-          price: nextPrice,
-          durationMinutes: nextMinutes,
-          duration: `${nextMinutes} min`,
-          durationLabel: `${nextMinutes} minutes`,
-          active: patch.active !== undefined ? Boolean(patch.active) : srv.active,
-        };
-      })
-    );
-  }, []);
-
-  const resetServices = useCallback(() => {
-    setServices(config.services);
-  }, [config.services]);
 
   const calculateTotals = useCallback(
     (serviceIds) => {
-      return serviceIds.reduce(
+      return (serviceIds || []).reduce(
         (acc, id) => {
-          const s = services.find((srv) => srv.id === id);
+          const s = getServiceById(id);
           if (s) {
-            acc.price += s.price;
-            acc.duration += s.durationMinutes;
+            acc.price += Number(s.price || 0);
+            acc.duration += Number(s.durationMinutes || 0);
           }
           return acc;
         },
         { price: 0, duration: 0 }
       );
     },
-    [services]
+    [getServiceById]
   );
 
   const toggleServiceId = useCallback((id) => {
     setSelectedServiceIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      prev.some((item) => String(item) === String(id))
+        ? prev.filter((item) => String(item) !== String(id))
+        : [...prev, id]
     );
   }, []);
 
@@ -300,36 +442,20 @@ export function ShopProvider({ children, config = shopConfig }) {
     setSelectedServiceIds([]);
   }, []);
 
+  // Preview helper used by MobileHomeApp strip before hitting authoritative /api/availability/
   const getSlotAvailabilityFor = useCallback(
-    ({ dateISO, startTimeLabel, durationMinutes = 30, barberId = 'any', excludeId = null, atTimeMs }) => {
+    ({ dateISO, startTimeLabel, durationMinutes = 30, barberId = 'any', atTimeMs }) => {
       return getSlotAvailability({
         dateISO,
         startTimeLabel,
         durationMinutes,
         barberId,
-        barbers: config.barbers,
-        appointments,
+        barbers: mergedShop.barbers,
+        appointments: [],
         nowMs: atTimeMs ?? nowMs,
-        excludeId,
       });
     },
-    [appointments, config.barbers, nowMs]
-  );
-
-  const isSlotTaken = useCallback(
-    (date, time, barberId, excludeId = null, durationMinutes = 30) => {
-      return !getSlotAvailability({
-        dateISO: date,
-        startTimeLabel: time,
-        durationMinutes,
-        barberId,
-        barbers: config.barbers,
-        appointments,
-        nowMs,
-        excludeId,
-      }).isAvailable;
-    },
-    [appointments, config.barbers, nowMs]
+    [mergedShop.barbers, nowMs]
   );
 
   const getSlotState = useCallback(
@@ -337,220 +463,37 @@ export function ShopProvider({ children, config = shopConfig }) {
     [nowMs]
   );
 
-  /**
-   * Re-checks availability against the live current clock right before saving
-   * and persists exact Asia/Kolkata start/end timestamps on the record.
-   */
-  const createAppointment = useCallback(
-    ({
-      customerName,
-      customerPhone,
-      customerEmail,
-      serviceIds,
-      barberId,
-      date,
-      time,
-      notes = '',
-      source = 'Online',
-      status = 'pending',
-    }) => {
-      const currentNow = Date.now();
-      setNowMs(currentNow);
-      const totals = calculateTotals(serviceIds);
-
-      const validation = validateBookingWindow({
-        dateISO: date,
-        startTimeLabel: time,
-        durationMinutes: totals.duration,
-        barberId,
-        barbers: config.barbers,
-        appointments,
-        nowMs: currentNow,
-      });
-
-      if (!validation.ok) {
-        const err = new Error(validation.reason || 'Selected time slot is no longer available.');
-        err.code = 'SLOT_CONFLICT';
-        throw err;
-      }
-
-      const window = validation.availability.window;
-      const assignedBarberId =
-        barberId && barberId !== 'any'
-          ? barberId
-          : validation.assignedBarberId || config.barbers[0].id;
-
-      const record = {
-        id: `apt-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        reference: `${config.bookingPrefix}-${Math.floor(100000 + Math.random() * 900000)}`,
-        token: generateOpaqueBookingToken(),
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        customerEmail: (customerEmail || '').trim(),
-        serviceIds: [...serviceIds],
-        barberId: assignedBarberId,
-        date,
-        time: window.startTimeLabel,
-        endTime: window.endTimeLabel,
-        startTimestamp: window.startTimestamp,
-        endTimestamp: window.endTimestamp,
-        startISO: window.startISO,
-        endISO: window.endISO,
-        timezone: SHOP_TIMEZONE,
-        totalPrice: totals.price,
-        totalDuration: totals.duration,
-        status,
-        checkedInAt: status === 'checked_in' ? new Date(currentNow).toISOString() : null,
-        notes: notes.trim(),
-        source,
-        createdAt: new Date(currentNow).toISOString(),
-      };
-
-      setAppointments((prev) => [record, ...prev]);
-      setLastBooking(record);
-      return record;
-    },
-    [appointments, calculateTotals, config.barbers, config.bookingPrefix]
-  );
-
-  const updateAppointmentStatus = useCallback((id, status) => {
-    setNowMs(Date.now());
-    setAppointments((prev) =>
-      prev.map((apt) => {
-        if (apt.id !== id) return apt;
-        if (status === 'checked_in') {
-          if (apt.status === 'cancelled' || apt.status === 'checked_in' || apt.checkedInAt) {
-            return apt;
-          }
-          return { ...apt, status: 'checked_in', checkedInAt: new Date().toISOString() };
-        }
-        return { ...apt, status };
-      })
-    );
-  }, []);
-
-  const checkInAppointment = useCallback(
-    (id) => {
-      const target = appointments.find((apt) => apt.id === id);
-      if (!target) {
-        return { ok: false, reason: 'Booking not found.' };
-      }
-      if (target.status === 'cancelled') {
-        return { ok: false, reason: 'Cancelled bookings cannot be checked in.' };
-      }
-      if (target.status === 'checked_in' || target.checkedInAt) {
-        return { ok: false, reason: 'Duplicate check-in blocked: guest already checked in.' };
-      }
-      if (target.status === 'completed') {
-        return { ok: false, reason: 'This appointment is already completed.' };
-      }
-
-      const timestamp = new Date().toISOString();
-      setAppointments((prev) =>
-        prev.map((apt) =>
-          apt.id === id ? { ...apt, status: 'checked_in', checkedInAt: timestamp } : apt
-        )
-      );
-      return { ok: true, checkedInAt: timestamp };
-    },
-    [appointments]
-  );
-
-  const rescheduleAppointment = useCallback(
-    (id, date, time, barberId) => {
-      const target = appointments.find((a) => a.id === id);
-      if (!target) return { ok: false, reason: 'Appointment not found.' };
-
-      const nextBarberId = barberId || target.barberId;
-      const currentNow = Date.now();
-      setNowMs(currentNow);
-
-      const validation = validateBookingWindow({
-        dateISO: date,
-        startTimeLabel: time,
-        durationMinutes: target.totalDuration || 30,
-        barberId: nextBarberId,
-        barbers: config.barbers,
-        appointments,
-        nowMs: currentNow,
-        excludeId: id,
-      });
-
-      if (!validation.ok) {
-        return { ok: false, reason: validation.reason };
-      }
-
-      const window = computeAppointmentWindow({
-        dateISO: date,
-        startTimeLabel: time,
-        durationMinutes: target.totalDuration || 30,
-      });
-
-      setAppointments((prev) =>
-        prev.map((apt) =>
-          apt.id === id
-            ? {
-                ...apt,
-                date,
-                time: window.startTimeLabel,
-                endTime: window.endTimeLabel,
-                startTimestamp: window.startTimestamp,
-                endTimestamp: window.endTimestamp,
-                startISO: window.startISO,
-                endISO: window.endISO,
-                timezone: SHOP_TIMEZONE,
-                barberId: nextBarberId,
-              }
-            : apt
-        )
-      );
-      return { ok: true };
-    },
-    [appointments, config.barbers]
-  );
-
-  const deleteAppointment = useCallback((id) => {
-    setAppointments((prev) => prev.filter((apt) => apt.id !== id));
-  }, []);
-
-  const loginOwner = useCallback(
-    (email, password) => {
-      const validEmail = email.trim().toLowerCase() === config.ownerDemo.email.toLowerCase();
-      const validPass = password === config.ownerDemo.password;
-      if (validEmail && validPass) {
-        const session = {
-          name: config.ownerDemo.ownerName,
-          role: config.ownerDemo.role,
-          email: config.ownerDemo.email,
-          loggedInAt: new Date().toISOString(),
-        };
-        setOwnerSession(session);
-        return { ok: true, session };
-      }
-      return { ok: false, error: 'Invalid email or password.' };
-    },
-    [config.ownerDemo]
-  );
-
-  const logoutOwner = useCallback(() => {
-    setOwnerSession(null);
-  }, []);
-
   const formatMoney = useCallback(
-    (amount) => `${config.currencySymbol}${Number(amount || 0).toFixed(0)}`,
-    [config.currencySymbol]
+    (amount) => `${mergedShop.currencySymbol}${Number(amount || 0).toFixed(0)}`,
+    [mergedShop.currencySymbol]
   );
 
   const value = useMemo(
     () => ({
       shop: mergedShop,
-      appointments,
-      expenses,
-      addExpense,
-      deleteExpense,
+      activeSalon: backendSalon,
+      salons,
+      activeSlug,
+      setActiveSalonSlug,
+      refreshSalonData: loadSalonBundle,
+      salonLoading,
+      dailySummary,
+      apiError,
+      // Auth
+      user,
+      isAuthenticated: Boolean(user),
+      authLoading,
+      login,
+      register,
+      logout,
+      refreshUser,
+      ownerMembership,
+      staffMembership,
+      ownerSession,
+      logoutOwner: logout,
+      // Timing & booking selection
       nowMs,
       refreshAvailabilityNow,
-      ownerSession,
       selectedServiceIds,
       setSelectedServiceIds,
       toggleServiceId,
@@ -559,49 +502,42 @@ export function ShopProvider({ children, config = shopConfig }) {
       setLastBooking,
       getServiceById,
       getBarberById,
-      updateService,
-      resetServices,
       calculateTotals,
       getSlotAvailabilityFor,
       getSlotState,
-      isSlotTaken,
-      createAppointment,
-      checkInAppointment,
-      updateAppointmentStatus,
-      rescheduleAppointment,
-      deleteAppointment,
-      loginOwner,
-      logoutOwner,
       formatMoney,
     }),
     [
       mergedShop,
-      appointments,
-      expenses,
-      addExpense,
-      deleteExpense,
+      backendSalon,
+      salons,
+      activeSlug,
+      setActiveSalonSlug,
+      loadSalonBundle,
+      salonLoading,
+      dailySummary,
+      apiError,
+      user,
+      authLoading,
+      login,
+      register,
+      logout,
+      refreshUser,
+      ownerMembership,
+      staffMembership,
+      ownerSession,
       nowMs,
       refreshAvailabilityNow,
-      ownerSession,
       selectedServiceIds,
       toggleServiceId,
       clearServiceSelection,
       lastBooking,
+      setLastBooking,
       getServiceById,
       getBarberById,
-      updateService,
-      resetServices,
       calculateTotals,
       getSlotAvailabilityFor,
       getSlotState,
-      isSlotTaken,
-      createAppointment,
-      checkInAppointment,
-      updateAppointmentStatus,
-      rescheduleAppointment,
-      deleteAppointment,
-      loginOwner,
-      logoutOwner,
       formatMoney,
     ]
   );

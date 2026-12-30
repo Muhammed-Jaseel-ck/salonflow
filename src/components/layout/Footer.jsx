@@ -56,12 +56,25 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/register-salon" className="hover:text-ivory transition-colors">
+                  Register Your Salon
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/my-bookings"
+                  className="hover:text-ivory transition-colors"
+                >
+                  My Bookings
+                </Link>
+              </li>
+              <li>
                 <Link
                   to={ownerSession ? '/owner/dashboard' : '/owner/login'}
                   className="inline-flex items-center gap-1.5 text-gold/90 hover:text-gold transition-colors"
                 >
                   <LockKeyhole className="h-3.5 w-3.5" />
-                  {ownerSession ? 'Owner Dashboard' : 'Owner Login'}
+                  {ownerSession ? 'Owner Dashboard' : 'Portal Sign In'}
                 </Link>
               </li>
             </ul>

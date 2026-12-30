@@ -16,7 +16,7 @@ import {
   Scissors,
   Info,
 } from 'lucide-react';
-import Button from '../components/common/Button';
+import Button from '../common/Button';
 import { parseVerificationInput } from '../../services/qrService';
 import { formatReadableDate } from '../../context/ShopContext';
 import { format24hTo12h } from '../../services/availabilityService';

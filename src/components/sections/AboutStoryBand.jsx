@@ -8,9 +8,9 @@ export default function AboutStoryBand({ showLearnMore = true }) {
   const { shop } = useShop();
 
   return (
-    <section className="py-20 sm:py-24 lg:py-28 bg-ivory">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+    <section className="py-14 sm:py-24 lg:py-28 bg-ivory">
+      <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 lg:gap-16 items-center">
           {/* Editorial Stacked Photography */}
           <div className="lg:col-span-6 relative">
             <div className="rounded-[26px] overflow-hidden aspect-[4/3] bg-forest shadow-[0_24px_60px_rgba(7,59,50,0.14)] border border-forest/10">

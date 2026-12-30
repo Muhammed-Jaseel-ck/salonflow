@@ -12,6 +12,7 @@ import {
   ArrowRight,
   LockKeyhole,
   ShieldCheck,
+  FileDown,
 } from 'lucide-react';
 import Button from '../components/common/Button';
 import BookingTokenQrCode from '../components/qr/BookingTokenQrCode';
@@ -63,12 +64,35 @@ export default function BookingSuccessPage() {
 
   const primaryServiceSummary = serviceList.map((s) => s.name).join(', ');
 
+  const handleSaveTokenFile = () => {
+    const content = [
+      `${shop.name} — Booking Token`,
+      `Reference: ${booking.reference}`,
+      `Status: ${STATUS_LABELS[booking.status] || booking.status}`,
+      `Service: ${primaryServiceSummary}`,
+      `Date: ${booking.date}`,
+      `Time: ${booking.endTime ? `${booking.time} – ${booking.endTime} IST` : booking.time} (${booking.totalDuration} min)`,
+      `Opaque Verification Token: ${booking.token || booking.reference}`,
+      `Address: ${shop.contact.addressLine1}, ${shop.contact.cityStateZip}`,
+    ].join('\n');
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `urban-cuts-token-${booking.reference}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <section className="pt-32 pb-20 sm:pt-36 lg:pb-24 bg-ivory min-h-[82vh]">
-      <div className="mx-auto max-w-4xl px-5 sm:px-8">
-        <div className="rounded-[30px] bg-white border border-forest/12 overflow-hidden shadow-[0_24px_60px_rgba(7,59,50,0.10)] animate-fade-up">
+    <section className="pt-24 pb-14 sm:pt-36 lg:pb-24 bg-ivory min-h-[82vh]">
+      <div className="mx-auto max-w-4xl px-4 sm:px-8">
+        <div className="rounded-[24px] sm:rounded-[30px] bg-white border border-forest/12 overflow-hidden shadow-[0_24px_60px_rgba(7,59,50,0.10)] animate-fade-up">
           {/* Forest Green Confirmation Banner */}
-          <div className="bg-forest text-ivory px-6 py-9 sm:px-10 text-center space-y-3">
+          <div className="bg-forest text-ivory px-5 py-7 sm:px-10 sm:py-9 text-center space-y-2.5 sm:space-y-3">
             <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-gold text-forest shadow-lg">
               <Check className="h-7 w-7 stroke-[2.8]" />
             </div>
@@ -84,7 +108,7 @@ export default function BookingSuccessPage() {
           </div>
 
           {/* Two-Column Receipt + Booking Token QR */}
-          <div className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          <div className="p-4 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-start">
             {/* Left: Booking Details */}
             <div className="lg:col-span-7 space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-6 border-b border-forest/10 text-sm">
@@ -204,13 +228,22 @@ export default function BookingSuccessPage() {
             </div>
 
             {/* Right: Opaque Booking Verification Token QR */}
-            <aside className="lg:col-span-5 rounded-[24px] bg-ivory/60 border border-gold/45 p-6 flex flex-col items-center text-center space-y-4">
+            <aside className="lg:col-span-5 rounded-[24px] bg-ivory/60 border border-gold/45 p-4 sm:p-6 flex flex-col items-center text-center space-y-4">
               <BookingTokenQrCode
                 shop={shop}
                 booking={booking}
                 serviceSummary={primaryServiceSummary}
-                size={210}
+                size={240}
               />
+
+              <button
+                type="button"
+                onClick={handleSaveTokenFile}
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full border border-forest/25 bg-white px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest hover:bg-ivory transition-colors print:hidden"
+              >
+                <FileDown className="h-3.5 w-3.5 text-gold shrink-0" />
+                Save Token (.txt)
+              </button>
 
               <div className="w-full pt-3 border-t border-forest/10 space-y-2 text-[11px] text-charcoal/68">
                 <p className="inline-flex items-center justify-center gap-1.5 font-medium text-forest">
@@ -228,13 +261,13 @@ export default function BookingSuccessPage() {
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 pb-8 sm:px-10 sm:pb-10 pt-2 border-t border-forest/10 space-y-4 print:hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Button to="/" variant="primary" size="md">
+          <div className="px-4 pb-6 sm:px-10 sm:pb-10 pt-2 border-t border-forest/10 space-y-4 print:hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4">
+              <div className="flex flex-col min-[380px]:flex-row items-stretch min-[380px]:items-center gap-2.5">
+                <Button to="/" variant="primary" size="md" className="min-h-[44px]">
                   Back to Home
                 </Button>
-                <Button to="/shop/urban-cuts/book" variant="outline" size="md">
+                <Button to="/shop/urban-cuts/book" variant="outline" size="md" className="min-h-[44px]">
                   Book Another
                 </Button>
               </div>
@@ -242,9 +275,9 @@ export default function BookingSuccessPage() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-forest/25 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-forest hover:bg-ivory transition-colors"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full border border-forest/25 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-forest hover:bg-ivory transition-colors"
               >
-                <Printer className="h-4 w-4 text-gold" />
+                <Printer className="h-4 w-4 text-gold shrink-0" />
                 Print Booking Token
               </button>
             </div>

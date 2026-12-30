@@ -7,8 +7,8 @@ export default function VisitUsBand() {
   const { shop } = useShop();
 
   return (
-    <section className="py-20 sm:py-24 bg-white">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+    <section className="py-14 sm:py-24 bg-white">
+      <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
         <div className="rounded-[32px] bg-ivory border border-forest/12 overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_18px_50px_rgba(7,59,50,0.06)]">
           {/* Interior Wide Photo */}
           <div className="lg:col-span-6 relative min-h-[280px] sm:min-h-[360px] lg:min-h-full bg-forest">

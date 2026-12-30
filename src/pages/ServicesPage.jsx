@@ -11,10 +11,11 @@ export default function ServicesPage() {
   const [activeCategory, setActiveCategory] = useState('all');
   const navigate = useNavigate();
 
+  const activeCatalog = shop.services.filter((s) => s.active !== false);
   const visibleServices =
     activeCategory === 'all'
-      ? shop.services
-      : shop.services.filter((s) => s.category === activeCategory);
+      ? activeCatalog
+      : activeCatalog.filter((s) => s.category === activeCategory);
 
   const handleBookService = (service) => {
     setSelectedServiceIds([service.id]);
@@ -34,12 +35,12 @@ export default function ServicesPage() {
   return (
     <>
       {/* Editorial Page Header */}
-      <section className="pt-32 pb-14 sm:pt-36 lg:pt-40 bg-forest text-ivory relative overflow-x-clip">
+      <section className="pt-24 pb-10 sm:pt-36 sm:pb-14 lg:pt-40 bg-forest text-ivory relative overflow-x-clip">
         <div
           className="pointer-events-none absolute -top-36 -right-36 h-[440px] w-[440px] rounded-full border border-gold/12"
           aria-hidden="true"
         />
-        <div className="relative mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <SectionHeading
               eyebrow={`${shop.name} · Pricing Menu`}
@@ -59,8 +60,8 @@ export default function ServicesPage() {
                 const active = activeCategory === cat.id;
                 const count =
                   cat.id === 'all'
-                    ? shop.services.length
-                    : shop.services.filter((s) => s.category === cat.id).length;
+                    ? activeCatalog.length
+                    : activeCatalog.filter((s) => s.category === cat.id).length;
 
                 return (
                   <button
@@ -108,8 +109,8 @@ export default function ServicesPage() {
       </section>
 
       {/* Responsive Services Grid */}
-      <section className="py-16 sm:py-20 lg:py-24 bg-ivory">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+      <section className="py-10 sm:py-20 lg:py-24 bg-ivory">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
           {useSpotlightLayout ? (
             <div className="space-y-7 lg:space-y-8">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">

@@ -17,6 +17,32 @@ const ShopContext = createContext(null);
 const APPOINTMENTS_KEY = `salonflow_${shopConfig.id}_appointments_v5`;
 const OWNER_SESSION_KEY = `salonflow_${shopConfig.id}_owner_v1`;
 const LAST_BOOKING_KEY = `salonflow_${shopConfig.id}_last_booking_v1`;
+const SERVICES_KEY = `salonflow_${shopConfig.id}_services_v1`;
+
+function loadServices(defaultServices) {
+  try {
+    const raw = localStorage.getItem(SERVICES_KEY);
+    if (!raw) return defaultServices;
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved) || saved.length === 0) return defaultServices;
+    // Merge onto defaults so local asset imports always remain valid
+    return defaultServices.map((def) => {
+      const override = saved.find((item) => item.id === def.id);
+      if (!override) return def;
+      const minutes = Number(override.durationMinutes) || def.durationMinutes;
+      return {
+        ...def,
+        price: Number.isFinite(Number(override.price)) ? Number(override.price) : def.price,
+        durationMinutes: minutes,
+        duration: `${minutes} min`,
+        durationLabel: `${minutes} minutes`,
+        active: override.active !== undefined ? Boolean(override.active) : true,
+      };
+    });
+  } catch {
+    return defaultServices;
+  }
+}
 
 export function toISODate(dateObj) {
   return getISTDateISO(dateObj);
@@ -72,10 +98,30 @@ function loadLastBooking(appointmentsList) {
 
 export function ShopProvider({ children, config = shopConfig }) {
   const [appointments, setAppointments] = useState(loadInitialAppointments);
+  const [services, setServices] = useState(() => loadServices(config.services));
   const [ownerSession, setOwnerSession] = useState(loadOwnerSession);
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [lastBooking, setLastBooking] = useState(() => loadLastBooking(appointments));
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const mergedShop = useMemo(
+    () => ({ ...config, services }),
+    [config, services]
+  );
+
+  useEffect(() => {
+    try {
+      const persistable = services.map((s) => ({
+        id: s.id,
+        price: s.price,
+        durationMinutes: s.durationMinutes,
+        active: s.active !== false,
+      }));
+      localStorage.setItem(SERVICES_KEY, JSON.stringify(persistable));
+    } catch {
+      // ignore storage errors
+    }
+  }, [services]);
 
   const refreshAvailabilityNow = useCallback(() => {
     setNowMs(Date.now());
@@ -151,8 +197,8 @@ export function ShopProvider({ children, config = shopConfig }) {
   }, [ownerSession]);
 
   const getServiceById = useCallback(
-    (id) => config.services.find((s) => s.id === id) || null,
-    [config.services]
+    (id) => services.find((s) => s.id === id) || null,
+    [services]
   );
 
   const getBarberById = useCallback(
@@ -160,11 +206,39 @@ export function ShopProvider({ children, config = shopConfig }) {
     [config.barbers]
   );
 
+  const updateService = useCallback((id, patch) => {
+    setServices((prev) =>
+      prev.map((srv) => {
+        if (srv.id !== id) return srv;
+        const nextMinutes =
+          patch.durationMinutes !== undefined
+            ? Math.max(5, Math.min(240, Number(patch.durationMinutes) || srv.durationMinutes))
+            : srv.durationMinutes;
+        const nextPrice =
+          patch.price !== undefined
+            ? Math.max(0, Number(patch.price) || 0)
+            : srv.price;
+        return {
+          ...srv,
+          price: nextPrice,
+          durationMinutes: nextMinutes,
+          duration: `${nextMinutes} min`,
+          durationLabel: `${nextMinutes} minutes`,
+          active: patch.active !== undefined ? Boolean(patch.active) : srv.active,
+        };
+      })
+    );
+  }, []);
+
+  const resetServices = useCallback(() => {
+    setServices(config.services);
+  }, [config.services]);
+
   const calculateTotals = useCallback(
     (serviceIds) => {
       return serviceIds.reduce(
         (acc, id) => {
-          const s = config.services.find((srv) => srv.id === id);
+          const s = services.find((srv) => srv.id === id);
           if (s) {
             acc.price += s.price;
             acc.duration += s.durationMinutes;
@@ -174,7 +248,7 @@ export function ShopProvider({ children, config = shopConfig }) {
         { price: 0, duration: 0 }
       );
     },
-    [config.services]
+    [services]
   );
 
   const toggleServiceId = useCallback((id) => {
@@ -435,7 +509,7 @@ export function ShopProvider({ children, config = shopConfig }) {
 
   const value = useMemo(
     () => ({
-      shop: config,
+      shop: mergedShop,
       appointments,
       nowMs,
       refreshAvailabilityNow,
@@ -448,6 +522,8 @@ export function ShopProvider({ children, config = shopConfig }) {
       setLastBooking,
       getServiceById,
       getBarberById,
+      updateService,
+      resetServices,
       calculateTotals,
       getSlotAvailabilityFor,
       getSlotState,
@@ -463,7 +539,7 @@ export function ShopProvider({ children, config = shopConfig }) {
       formatMoney,
     }),
     [
-      config,
+      mergedShop,
       appointments,
       nowMs,
       refreshAvailabilityNow,
@@ -474,6 +550,8 @@ export function ShopProvider({ children, config = shopConfig }) {
       lastBooking,
       getServiceById,
       getBarberById,
+      updateService,
+      resetServices,
       calculateTotals,
       getSlotAvailabilityFor,
       getSlotState,

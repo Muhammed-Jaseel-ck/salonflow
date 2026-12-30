@@ -41,14 +41,14 @@ export default function Navbar() {
       <header
         className={`fixed top-0 inset-x-0 z-40 transition-all duration-300 bg-ivory ${
           scrolled
-            ? 'border-b border-forest/12 shadow-[0_8px_28px_rgba(7,59,50,0.06)] py-3'
-            : 'border-b border-forest/8 py-4'
+            ? 'border-b border-forest/12 shadow-[0_8px_28px_rgba(7,59,50,0.06)] py-2.5 sm:py-3'
+            : 'border-b border-forest/8 py-3 sm:py-4'
         }`}
       >
-        <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10 flex items-center justify-between gap-4">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10 flex items-center justify-between gap-2 sm:gap-4">
           <Link
             to="/"
-            className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 rounded-lg"
+            className="min-w-0 shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 rounded-lg"
             aria-label={`${shop.name} Home`}
           >
             <ShopLogo logo={shop.logo} tone="dark" size="md" />
@@ -107,14 +107,19 @@ export default function Navbar() {
           </div>
 
           {/* Mobile Controls */}
-          <div className="flex lg:hidden items-center gap-2">
-            <Button to="/book" variant="primary" size="sm" className="px-3.5 py-2 text-[11px]">
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
+            <Button
+              to="/book"
+              variant="primary"
+              size="sm"
+              className="px-3.5 py-2 min-h-[38px] text-[11px]"
+            >
               Book
             </Button>
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-forest/20 bg-white/75 text-forest hover:bg-white transition-colors"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-forest/20 bg-white/75 text-forest hover:bg-white transition-colors"
               aria-label="Open menu"
               aria-expanded={mobileOpen}
             >

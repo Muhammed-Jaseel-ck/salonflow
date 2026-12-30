@@ -69,9 +69,19 @@ export default function BookingPage() {
     ? initialBarberParam
     : 'any';
 
+  const initialDateParam = searchParams.get('date');
+  const validInitialDate = upcomingDates.some((d) => d.iso === initialDateParam)
+    ? initialDateParam
+    : upcomingDates[0]?.iso || '';
+
+  const initialTimeParam = searchParams.get('time');
+  const validInitialTime = shop.booking.timeSlots.includes(initialTimeParam)
+    ? initialTimeParam
+    : '';
+
   const [barberId, setBarberId] = useState(validInitialBarber);
-  const [selectedDate, setSelectedDate] = useState(upcomingDates[0]?.iso || '');
-  const [selectedTime, setSelectedTime] = useState('');
+  const [selectedDate, setSelectedDate] = useState(validInitialDate);
+  const [selectedTime, setSelectedTime] = useState(validInitialTime);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -216,8 +226,8 @@ export default function BookingPage() {
   return (
     <>
       {/* Header */}
-      <section className="pt-32 pb-12 sm:pt-36 bg-forest text-ivory">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+      <section className="pt-24 pb-8 sm:pt-36 sm:pb-12 bg-forest text-ivory">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
           {isShopQrEntry && (
             <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-gold/20 border border-gold/45 px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
@@ -253,11 +263,11 @@ export default function BookingPage() {
       </section>
 
       {/* Main Booking Form + Sticky Summary */}
-      <section className="py-12 sm:py-16 lg:py-20 bg-ivory">
+      <section className="py-8 sm:py-16 lg:py-20 bg-ivory">
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start"
+          className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-start"
         >
           {/* Left Steps Column */}
           <div className="lg:col-span-8 space-y-8">
@@ -281,56 +291,54 @@ export default function BookingPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {shop.services.map((service) => {
-                  const active = selectedServiceIds.includes(service.id);
-                  return (
-                    <button
-                      key={service.id}
-                      type="button"
-                      onClick={() => {
-                        toggleServiceId(service.id);
-                        if (formError) setFormError('');
-                      }}
-                      className={`flex items-start justify-between gap-3 rounded-2xl border p-4 text-left transition-all duration-200 ${
-                        active
+                {shop.services
+                  .filter((s) => s.active !== false)
+                  .map((service) => {
+                    const active = selectedServiceIds.includes(service.id);
+                    return (
+                      <button
+                        key={service.id}
+                        type="button"
+                        onClick={() => {
+                          toggleServiceId(service.id);
+                          if (formError) setFormError('');
+                        }}
+                        className={`flex items-start justify-between gap-3 rounded-2xl border p-4 text-left transition-all duration-200 ${active
                           ? 'bg-forest text-ivory border-forest shadow-sm'
                           : 'bg-ivory/40 text-charcoal border-forest/12 hover:border-forest/35 hover:bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span
-                          className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                            active
+                          }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span
+                            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${active
                               ? 'bg-gold border-gold text-forest'
                               : 'border-forest/30 bg-white text-transparent'
-                          }`}
-                        >
-                          <Check className="h-3.5 w-3.5 stroke-[2.6]" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold leading-snug">
-                            {service.name}
-                          </p>
-                          <p
-                            className={`text-xs mt-1 inline-flex items-center gap-1 tabular-nums ${
-                              active ? 'text-ivory/75' : 'text-charcoal/60'
-                            }`}
+                              }`}
                           >
-                            <Clock className="h-3 w-3" />
-                            {service.duration}
-                          </p>
+                            <Check className="h-3.5 w-3.5 stroke-[2.6]" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold leading-snug">
+                              {service.name}
+                            </p>
+                            <p
+                              className={`text-xs mt-1 inline-flex items-center gap-1 tabular-nums ${active ? 'text-ivory/75' : 'text-charcoal/60'
+                                }`}
+                            >
+                              <Clock className="h-3 w-3" />
+                              {service.duration}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <span
-                        className={`shrink-0 font-semibold text-sm tabular-nums ${
-                          active ? 'text-gold' : 'text-forest'
-                        }`}
-                      >
-                        {formatMoney(service.price)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className={`shrink-0 font-semibold text-sm tabular-nums ${active ? 'text-gold' : 'text-forest'
+                            }`}
+                        >
+                          {formatMoney(service.price)}
+                        </span>
+                      </button>
+                    );
+                  })}
               </div>
             </div>
 
@@ -357,26 +365,23 @@ export default function BookingPage() {
                 <button
                   type="button"
                   onClick={() => handleBarberChange('any')}
-                  className={`flex flex-col items-center text-center rounded-2xl border p-4 transition-all ${
-                    barberId === 'any'
-                      ? 'bg-forest text-ivory border-forest shadow-sm'
-                      : 'bg-ivory/40 text-charcoal border-forest/12 hover:border-forest/35'
-                  }`}
+                  className={`flex flex-col items-center text-center rounded-2xl border p-4 transition-all ${barberId === 'any'
+                    ? 'bg-forest text-ivory border-forest shadow-sm'
+                    : 'bg-ivory/40 text-charcoal border-forest/12 hover:border-forest/35'
+                    }`}
                 >
                   <span
-                    className={`h-14 w-14 rounded-full flex items-center justify-center text-sm font-editorial font-semibold border mb-3 ${
-                      barberId === 'any'
-                        ? 'bg-gold/20 border-gold text-gold'
-                        : 'bg-white border-forest/20 text-forest'
-                    }`}
+                    className={`h-14 w-14 rounded-full flex items-center justify-center text-sm font-editorial font-semibold border mb-3 ${barberId === 'any'
+                      ? 'bg-gold/20 border-gold text-gold'
+                      : 'bg-white border-forest/20 text-forest'
+                      }`}
                   >
                     ANY
                   </span>
                   <p className="text-sm font-semibold">Any Available</p>
                   <p
-                    className={`text-[11px] mt-0.5 ${
-                      barberId === 'any' ? 'text-ivory/72' : 'text-charcoal/60'
-                    }`}
+                    className={`text-[11px] mt-0.5 ${barberId === 'any' ? 'text-ivory/72' : 'text-charcoal/60'
+                      }`}
                   >
                     Fastest slot
                   </p>
@@ -389,16 +394,14 @@ export default function BookingPage() {
                       key={barber.id}
                       type="button"
                       onClick={() => handleBarberChange(barber.id)}
-                      className={`flex flex-col items-center text-center rounded-2xl border p-4 transition-all ${
-                        active
-                          ? 'bg-forest text-ivory border-forest shadow-sm'
-                          : 'bg-ivory/40 text-charcoal border-forest/12 hover:border-forest/35'
-                      }`}
+                      className={`flex flex-col items-center text-center rounded-2xl border p-4 transition-all ${active
+                        ? 'bg-forest text-ivory border-forest shadow-sm'
+                        : 'bg-ivory/40 text-charcoal border-forest/12 hover:border-forest/35'
+                        }`}
                     >
                       <div
-                        className={`h-14 w-14 rounded-full overflow-hidden mb-3 border-2 ${
-                          active ? 'border-gold' : 'border-white'
-                        }`}
+                        className={`h-14 w-14 rounded-full overflow-hidden mb-3 border-2 ${active ? 'border-gold' : 'border-white'
+                          }`}
                       >
                         <img
                           src={barber.image}
@@ -408,9 +411,8 @@ export default function BookingPage() {
                       </div>
                       <p className="text-sm font-semibold">{barber.name}</p>
                       <p
-                        className={`text-[11px] mt-0.5 line-clamp-1 ${
-                          active ? 'text-gold' : 'text-charcoal/60'
-                        }`}
+                        className={`text-[11px] mt-0.5 line-clamp-1 ${active ? 'text-gold' : 'text-charcoal/60'
+                          }`}
                       >
                         {barber.role}
                       </p>
@@ -448,16 +450,14 @@ export default function BookingPage() {
                       key={d.iso}
                       type="button"
                       onClick={() => handleDateChange(d.iso)}
-                      className={`shrink-0 w-[76px] rounded-2xl border py-3 px-2 text-center transition-all ${
-                        active
-                          ? 'bg-forest text-ivory border-forest shadow-sm'
-                          : 'bg-ivory/45 text-charcoal border-forest/12 hover:border-forest/35'
-                      }`}
+                      className={`shrink-0 w-[76px] rounded-2xl border py-3 px-2 text-center transition-all ${active
+                        ? 'bg-forest text-ivory border-forest shadow-sm'
+                        : 'bg-ivory/45 text-charcoal border-forest/12 hover:border-forest/35'
+                        }`}
                     >
                       <span
-                        className={`block text-[10px] font-semibold uppercase tracking-[0.14em] ${
-                          active ? 'text-gold' : 'text-charcoal/60'
-                        }`}
+                        className={`block text-[10px] font-semibold uppercase tracking-[0.14em] ${active ? 'text-gold' : 'text-charcoal/60'
+                          }`}
                       >
                         {d.dayShort}
                       </span>
@@ -465,9 +465,8 @@ export default function BookingPage() {
                         {d.dayNum}
                       </span>
                       <span
-                        className={`block text-[10px] ${
-                          active ? 'text-ivory/75' : 'text-charcoal/58'
-                        }`}
+                        className={`block text-[10px] ${active ? 'text-ivory/75' : 'text-charcoal/58'
+                          }`}
                       >
                         {d.monthShort}
                       </span>
@@ -522,7 +521,7 @@ export default function BookingPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
+                <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-2.5">
                   {shop.booking.timeSlots.map((slot) => {
                     const info = getSlotAvailabilityFor({
                       dateISO: selectedDate,
@@ -542,43 +541,40 @@ export default function BookingPage() {
                           setSelectedTime(slot);
                           if (formError) setFormError('');
                         }}
-                        className={`rounded-xl border py-2.5 px-2 text-center transition-all ${
-                          unavailable
-                            ? 'bg-ivory/55 border-forest/8 text-charcoal/35 cursor-not-allowed'
-                            : active
+                        className={`rounded-xl border py-2.5 px-2 text-center transition-all ${unavailable
+                          ? 'bg-ivory/55 border-forest/8 text-charcoal/35 cursor-not-allowed'
+                          : active
                             ? 'bg-forest border-forest text-ivory shadow-sm'
                             : 'bg-white border-forest/18 text-forest hover:border-forest hover:bg-ivory/50'
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`block text-xs font-semibold tabular-nums ${
-                            unavailable ? 'line-through' : ''
-                          }`}
+                          className={`block text-xs font-semibold tabular-nums ${unavailable ? 'line-through' : ''
+                            }`}
                         >
                           {slot}
                         </span>
                         <span
-                          className={`block text-[9px] uppercase tracking-[0.12em] mt-0.5 ${
-                            active
-                              ? 'text-gold'
-                              : info.status === 'past'
+                          className={`block text-[9px] uppercase tracking-[0.12em] mt-0.5 ${active
+                            ? 'text-gold'
+                            : info.status === 'past'
                               ? 'text-charcoal/40'
                               : info.status === 'occupied'
-                              ? 'text-charcoal/45'
-                              : info.hasReleasedHistory
-                              ? 'text-forest/75 font-semibold'
-                              : 'text-forest/50'
-                          }`}
+                                ? 'text-charcoal/45'
+                                : info.hasReleasedHistory
+                                  ? 'text-forest/75 font-semibold'
+                                  : 'text-forest/50'
+                            }`}
                         >
                           {info.status === 'past'
                             ? 'Past'
                             : info.status === 'occupied'
-                            ? 'Booked'
-                            : info.hasReleasedHistory
-                            ? 'Released'
-                            : totals.duration > 0 && info.window
-                            ? `→ ${info.window.endTimeLabel.replace(' ', '')}`
-                            : 'Open'}
+                              ? 'Booked'
+                              : info.hasReleasedHistory
+                                ? 'Released'
+                                : totals.duration > 0 && info.window
+                                  ? `→ ${info.window.endTimeLabel.replace(' ', '')}`
+                                  : 'Open'}
                         </span>
                       </button>
                     );
@@ -768,7 +764,7 @@ export default function BookingPage() {
                 variant="gold"
                 size="lg"
                 disabled={isSubmitting}
-                className="w-full"
+                className="w-full min-h-[50px]"
               >
                 {isSubmitting ? (
                   <>

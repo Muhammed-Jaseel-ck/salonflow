@@ -6,17 +6,24 @@ import ServicesShowcase from '../components/sections/ServicesShowcase';
 import TeamShowcase from '../components/sections/TeamShowcase';
 import ReviewsBand from '../components/sections/ReviewsBand';
 import VisitUsBand from '../components/sections/VisitUsBand';
+import MobileHomeApp from '../components/mobile/MobileHomeApp';
 
 export default function HomePage() {
   return (
     <>
-      <HeroBanner />
-      <CraftRibbon />
-      <AboutStoryBand showLearnMore />
-      <ServicesShowcase />
-      <TeamShowcase surface="white" />
-      <ReviewsBand />
-      <VisitUsBand />
+      {/* Native app-style dark-forest mobile home UI (< 1024px) */}
+      <MobileHomeApp />
+
+      {/* Existing preserved editorial desktop homepage (>= 1024px) */}
+      <div className="hidden lg:block">
+        <HeroBanner />
+        <CraftRibbon />
+        <AboutStoryBand showLearnMore />
+        <ServicesShowcase />
+        <TeamShowcase surface="white" />
+        <ReviewsBand />
+        <VisitUsBand />
+      </div>
     </>
   );
 }

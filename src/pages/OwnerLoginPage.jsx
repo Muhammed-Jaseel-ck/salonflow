@@ -82,7 +82,7 @@ export default function OwnerLoginPage() {
       </div>
 
       {/* Right Login Card Column */}
-      <div className="lg:col-span-6 flex flex-col justify-center items-center px-5 py-12 sm:px-10">
+      <div className="lg:col-span-6 flex flex-col justify-center items-center px-4 py-8 sm:px-10 sm:py-12">
         <div className="w-full max-w-md space-y-7">
           <div className="flex items-center justify-between">
             <Link
@@ -130,7 +130,7 @@ export default function OwnerLoginPage() {
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="rounded-[24px] bg-white border border-forest/12 p-6 sm:p-7 shadow-[0_14px_38px_rgba(7,59,50,0.06)] space-y-5">
+          <form onSubmit={handleSubmit} className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_14px_38px_rgba(7,59,50,0.06)] space-y-5">
             <div>
               <label
                 htmlFor="owner-email"
@@ -194,7 +194,7 @@ export default function OwnerLoginPage() {
               </div>
             )}
 
-            <Button type="submit" variant="primary" size="lg" className="w-full">
+            <Button type="submit" variant="primary" size="lg" className="w-full min-h-[48px]">
               Enter Owner Dashboard
             </Button>
           </form>

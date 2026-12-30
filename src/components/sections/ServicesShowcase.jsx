@@ -14,17 +14,17 @@ export default function ServicesShowcase() {
   };
 
   return (
-    <section className="py-20 sm:py-24 lg:py-28 bg-forest text-ivory relative overflow-x-clip">
+    <section className="py-14 sm:py-24 lg:py-28 bg-forest text-ivory relative overflow-x-clip">
       <div className="gold-rule h-px w-full absolute top-0 inset-x-0 opacity-60" aria-hidden="true" />
       <div
         className="pointer-events-none absolute -top-44 -right-44 h-[520px] w-[520px] rounded-full border border-gold/10"
         aria-hidden="true"
       />
 
-      <div className="relative mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 lg:gap-16 items-start">
           {/* Left Sticky Column */}
-          <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-8">
+          <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-6 sm:space-y-8">
             <SectionHeading
               eyebrow="Services & Pricing"
               tone="light"
@@ -62,7 +62,7 @@ export default function ServicesShowcase() {
             {shop.services.map((service, idx) => (
               <div
                 key={service.id}
-                className="group py-6 sm:py-7 border-b border-ivory/16 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-white/[0.03] px-2 sm:px-4 -mx-2 sm:-mx-4 rounded-xl transition-colors"
+                className="group py-4 sm:py-7 border-b border-ivory/16 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-white/[0.03] px-2 sm:px-4 -mx-2 sm:-mx-4 rounded-xl transition-colors"
               >
                 <div className="space-y-1.5 max-w-lg">
                   <div className="flex flex-wrap items-center gap-3">
@@ -96,7 +96,7 @@ export default function ServicesShowcase() {
                   <button
                     type="button"
                     onClick={() => handleBookService(service.id)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-ivory/25 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ivory hover:bg-gold hover:text-forest hover:border-gold transition-all duration-300"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-ivory/25 px-5 sm:px-4 py-2.5 sm:py-2 min-h-[40px] sm:min-h-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-ivory hover:bg-gold hover:text-forest hover:border-gold transition-all duration-300"
                   >
                     <span>Book</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />

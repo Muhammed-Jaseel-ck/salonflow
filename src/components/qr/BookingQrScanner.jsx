@@ -163,7 +163,11 @@ export default function BookingQrScanner({
         { facingMode: 'environment' },
         {
           fps: 10,
-          qrbox: { width: 220, height: 220 },
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            const size = Math.max(150, Math.min(240, Math.floor(minEdge * 0.72)));
+            return { width: size, height: size };
+          },
           aspectRatio: 1,
         },
         (decodedText) => {
@@ -240,11 +244,11 @@ export default function BookingQrScanner({
         {/* Left: Camera Scanner + Manual Reference Lookup */}
         <div className="lg:col-span-6 space-y-5">
           {/* Camera Card */}
-          <div className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-6 shadow-[0_8px_28px_rgba(7,59,50,0.04)] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-[24px] bg-white border border-forest/12 p-4 sm:p-6 shadow-[0_8px_28px_rgba(7,59,50,0.04)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
-                  Camera Scanner
+                  Camera Scanner (Rear Camera)
                 </p>
                 <h3 className="font-editorial text-2xl font-medium text-forest leading-tight">
                   Scan Booking Token QR
@@ -255,7 +259,7 @@ export default function BookingQrScanner({
                 <button
                   type="button"
                   onClick={stopCamera}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-ivory hover:bg-forest transition-colors"
+                  className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-ivory hover:bg-forest transition-colors"
                 >
                   <CameraOff className="h-3.5 w-3.5" />
                   Stop Camera
@@ -265,7 +269,7 @@ export default function BookingQrScanner({
                   type="button"
                   onClick={startCamera}
                   disabled={cameraState === 'starting'}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory hover:bg-charcoal transition-colors disabled:opacity-60"
+                  className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory hover:bg-charcoal transition-colors disabled:opacity-60"
                 >
                   {cameraState === 'starting' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-gold" />
@@ -339,7 +343,7 @@ export default function BookingQrScanner({
                   className="w-full rounded-xl border border-forest/20 bg-ivory/40 pl-10 pr-4 py-2.5 text-sm text-charcoal placeholder:text-charcoal/45 focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
                 />
               </div>
-              <Button type="submit" variant="primary" size="md">
+              <Button type="submit" variant="primary" size="md" className="w-full sm:w-auto min-h-[44px]">
                 Verify Booking
               </Button>
             </div>
@@ -461,7 +465,7 @@ export default function BookingQrScanner({
                           Time &amp; Duration
                         </p>
                         <p className="font-semibold text-forest text-sm tabular-nums mt-0.5">
-                          {booking.time} ({booking.totalDuration} min)
+                          {booking.endTime ? `${booking.time} – ${booking.endTime}` : booking.time} ({booking.totalDuration} min)
                         </p>
                       </div>
                     </div>
@@ -491,6 +495,7 @@ export default function BookingQrScanner({
                     <Button
                       variant="primary"
                       size="lg"
+                      className="w-full sm:w-auto min-h-[46px]"
                       disabled={verificationResult.state !== 'valid'}
                       onClick={handleCheckInClick}
                     >

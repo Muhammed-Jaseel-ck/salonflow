@@ -7,9 +7,9 @@ export default function ReviewsBand() {
   const { shop } = useShop();
 
   return (
-    <section className="py-20 sm:py-24 lg:py-28 bg-ivory border-y border-forest/8">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 lg:mb-14">
+    <section className="py-14 sm:py-24 lg:py-28 bg-ivory border-y border-forest/8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 sm:gap-6 mb-9 sm:mb-12 lg:mb-14">
           <SectionHeading
             eyebrow="Client Words"
             title="Trusted by regulars week after week."

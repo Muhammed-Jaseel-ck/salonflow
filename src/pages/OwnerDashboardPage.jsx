@@ -20,6 +20,7 @@ import {
   Copy,
   CheckCheck,
   LayoutList,
+  Scissors,
 } from 'lucide-react';
 import ShopLogo from '../components/common/ShopLogo';
 import Button from '../components/common/Button';
@@ -35,8 +36,9 @@ import { buildShopBookingUrl } from '../services/qrService';
 
 const DASHBOARD_TABS = [
   { id: 'appointments', label: 'Appointments', Icon: LayoutList },
-  { id: 'scanner', label: 'Scan Booking QR', Icon: ScanLine },
-  { id: 'shop-qr', label: 'Shop QR Code', Icon: QrCode },
+  { id: 'scanner', label: 'Scan QR', Icon: ScanLine },
+  { id: 'shop-qr', label: 'Shop QR', Icon: QrCode },
+  { id: 'services', label: 'Services', Icon: Scissors },
   { id: 'history', label: 'History', Icon: History },
 ];
 
@@ -81,6 +83,8 @@ export default function OwnerDashboardPage() {
     getSlotAvailabilityFor,
     getSlotState,
     nowMs,
+    updateService,
+    resetServices,
     resetDemoAppointments,
     formatMoney,
   } = useShop();
@@ -339,21 +343,21 @@ export default function OwnerDashboardPage() {
           ].map(({ label, value, sub, Icon }) => (
             <div
               key={label}
-              className="rounded-[22px] bg-white border border-forest/10 p-5 shadow-[0_6px_20px_rgba(7,59,50,0.04)] flex flex-col justify-between gap-3"
+              className="rounded-[20px] sm:rounded-[22px] bg-white border border-forest/10 p-3.5 sm:p-5 shadow-[0_6px_20px_rgba(7,59,50,0.04)] flex flex-col justify-between gap-2.5 sm:gap-3"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] text-charcoal/60 leading-tight">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.1em] sm:tracking-[0.14em] text-charcoal/60 leading-tight">
                   {label === 'Checked-In' ? <span className="whitespace-nowrap">Checked-In</span> : label}
                 </span>
-                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ivory text-forest">
-                  <Icon className="h-4 w-4 text-gold" />
+                <span className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-ivory text-forest">
+                  <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-gold" />
                 </span>
               </div>
               <div>
-                <p className="font-editorial text-4xl font-semibold text-forest tabular-nums leading-none">
+                <p className="font-editorial text-3xl sm:text-4xl font-semibold text-forest tabular-nums leading-none">
                   {value}
                 </p>
-                <p className="mt-1.5 text-xs text-charcoal/58">{sub}</p>
+                <p className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-charcoal/58 truncate">{sub}</p>
               </div>
             </div>
           ))}
@@ -361,7 +365,7 @@ export default function OwnerDashboardPage() {
 
         {/* Primary Dashboard Navigation Tabs */}
         <div
-          className="inline-flex flex-wrap gap-1.5 rounded-2xl bg-white border border-forest/12 p-1.5 shadow-sm"
+          className="grid grid-cols-2 sm:inline-flex sm:flex-wrap gap-1.5 rounded-2xl bg-white border border-forest/12 p-1.5 shadow-sm"
           role="tablist"
           aria-label="Owner dashboard sections"
         >
@@ -374,14 +378,16 @@ export default function OwnerDashboardPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold tracking-[0.04em] transition-all ${
+                className={`inline-flex min-h-[42px] items-center justify-center sm:justify-start gap-2 rounded-xl px-3 sm:px-4 py-2 text-xs font-semibold tracking-[0.03em] transition-all ${
+                  id === 'history' ? 'col-span-2 sm:col-span-1' : ''
+                } ${
                   active
                     ? 'bg-forest text-ivory shadow-sm'
                     : 'text-charcoal/75 hover:text-forest hover:bg-ivory/70'
                 }`}
               >
-                <Icon className={`h-4 w-4 ${active ? 'text-gold' : 'text-forest/65'}`} />
-                <span>{label}</span>
+                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-gold' : 'text-forest/65'}`} />
+                <span className="whitespace-nowrap">{label}</span>
               </button>
             );
           })}
@@ -639,7 +645,7 @@ export default function OwnerDashboardPage() {
                             <button
                               type="button"
                               onClick={() => updateAppointmentStatus(apt.id, 'confirmed')}
-                              className="rounded-full bg-forest px-3 py-1.5 text-[11px] font-semibold text-ivory"
+                              className="min-h-[40px] rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory"
                             >
                               Confirm
                             </button>
@@ -648,7 +654,7 @@ export default function OwnerDashboardPage() {
                             <button
                               type="button"
                               onClick={() => checkInAppointment(apt.id)}
-                              className="rounded-full bg-gold px-3 py-1.5 text-[11px] font-semibold text-forest"
+                              className="min-h-[40px] rounded-full bg-gold px-4 py-2 text-xs font-semibold text-forest"
                             >
                               Check In
                             </button>
@@ -657,7 +663,7 @@ export default function OwnerDashboardPage() {
                             <button
                               type="button"
                               onClick={() => updateAppointmentStatus(apt.id, 'completed')}
-                              className="rounded-full bg-forest px-3 py-1.5 text-[11px] font-semibold text-ivory"
+                              className="min-h-[40px] rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory"
                             >
                               Complete
                             </button>
@@ -667,14 +673,14 @@ export default function OwnerDashboardPage() {
                               <button
                                 type="button"
                                 onClick={() => openReschedule(apt)}
-                                className="rounded-full border border-forest/20 px-3 py-1.5 text-[11px] font-medium text-forest"
+                                className="min-h-[40px] rounded-full border border-forest/20 px-3.5 py-2 text-xs font-medium text-forest"
                               >
                                 Reschedule
                               </button>
                               <button
                                 type="button"
                                 onClick={() => updateAppointmentStatus(apt.id, 'cancelled')}
-                                className="rounded-full border border-charcoal/20 px-3 py-1.5 text-[11px] font-medium text-charcoal/75"
+                                className="min-h-[40px] rounded-full border border-charcoal/20 px-3.5 py-2 text-xs font-medium text-charcoal/75"
                               >
                                 Cancel
                               </button>
@@ -683,7 +689,7 @@ export default function OwnerDashboardPage() {
                           <button
                             type="button"
                             onClick={() => deleteAppointment(apt.id)}
-                            className="ml-auto text-xs text-charcoal/50 underline"
+                            className="ml-auto min-h-[40px] px-2 text-xs text-charcoal/55 underline"
                           >
                             Delete
                           </button>
@@ -710,7 +716,7 @@ export default function OwnerDashboardPage() {
 
         {/* TAB 3: SHOP BOOKING QR CODE */}
         {activeTab === 'shop-qr' && (
-          <div className="rounded-[28px] bg-white border border-forest/12 p-6 sm:p-10 shadow-[0_12px_36px_rgba(7,59,50,0.05)] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="rounded-[28px] bg-white border border-forest/12 p-4 sm:p-10 shadow-[0_12px_36px_rgba(7,59,50,0.05)] grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-5">
               <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-gold">
                 <span className="h-px w-8 bg-gold" aria-hidden="true" />
@@ -729,7 +735,7 @@ export default function OwnerDashboardPage() {
                   Direct Booking Link
                 </p>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                  <code className="flex-1 rounded-xl bg-white border border-forest/12 px-3.5 py-2.5 text-xs font-mono text-forest overflow-x-auto whitespace-nowrap no-scrollbar">
+                  <code className="w-full sm:w-auto sm:flex-1 min-w-0 rounded-xl bg-white border border-forest/12 px-3.5 py-2.5 text-xs font-mono text-forest overflow-x-auto whitespace-nowrap no-scrollbar">
                     {shopBookingUrl}
                   </code>
                   <button
@@ -761,22 +767,136 @@ export default function OwnerDashboardPage() {
             </div>
 
             <div className="lg:col-span-6 flex justify-center">
-              <div className="rounded-[26px] bg-ivory/65 border border-gold/45 p-7 sm:p-8 w-full max-w-sm">
+              <div className="rounded-[24px] bg-ivory/65 border border-gold/45 p-4 sm:p-8 w-full max-w-sm">
                 <ShopQrCode shop={shop} size={230} />
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 4: APPOINTMENT HISTORY */}
+        {/* TAB 4: SIMPLE SERVICE MANAGEMENT */}
+        {activeTab === 'services' && (
+          <div className="rounded-[26px] bg-white border border-forest/12 shadow-[0_10px_30px_rgba(7,59,50,0.05)] overflow-hidden">
+            <div className="p-4 sm:p-6 border-b border-forest/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
+                  Quick Catalog Control
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-forest leading-tight">
+                  Service Management
+                </h2>
+                <p className="text-xs text-charcoal/65 mt-0.5">
+                  Adjust prices, durations, or hide services from the booking page (saved in localStorage).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={resetServices}
+                className="self-start sm:self-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-forest/20 bg-ivory/60 px-4 py-2 text-xs font-semibold text-forest hover:bg-ivory transition-colors"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Defaults
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {shop.services.map((srv) => {
+                const isActive = srv.active !== false;
+                return (
+                  <div
+                    key={srv.id}
+                    className={`rounded-2xl border p-4 space-y-3.5 transition-colors ${
+                      isActive
+                        ? 'bg-ivory/40 border-forest/12'
+                        : 'bg-white border-dashed border-charcoal/25 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={srv.image}
+                        alt={srv.name}
+                        className="h-12 w-12 rounded-xl object-cover shrink-0 border border-forest/10"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-editorial text-xl font-medium text-forest leading-tight truncate">
+                          {srv.name}
+                        </p>
+                        <p className="text-[11px] text-charcoal/60 capitalize">
+                          {srv.category}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateService(srv.id, { active: !isActive })}
+                        className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] border transition-colors ${
+                          isActive
+                            ? 'bg-forest text-ivory border-forest'
+                            : 'bg-white text-charcoal/65 border-charcoal/25'
+                        }`}
+                      >
+                        {isActive ? 'Active' : 'Hidden'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label
+                          htmlFor={`srv-price-${srv.id}`}
+                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-forest/75 mb-1"
+                        >
+                          Price ({shop.currencySymbol})
+                        </label>
+                        <input
+                          id={`srv-price-${srv.id}`}
+                          type="number"
+                          min="0"
+                          value={srv.price}
+                          onChange={(e) =>
+                            updateService(srv.id, { price: Number(e.target.value) })
+                          }
+                          className="w-full rounded-xl border border-forest/18 bg-white px-3 py-2 text-sm font-semibold text-forest tabular-nums focus:border-forest focus:outline-none focus:ring-2 focus:ring-gold/30"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`srv-dur-${srv.id}`}
+                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-forest/75 mb-1"
+                        >
+                          Duration (min)
+                        </label>
+                        <input
+                          id={`srv-dur-${srv.id}`}
+                          type="number"
+                          min="5"
+                          max="240"
+                          step="5"
+                          value={srv.durationMinutes}
+                          onChange={(e) =>
+                            updateService(srv.id, {
+                              durationMinutes: Number(e.target.value),
+                            })
+                          }
+                          className="w-full rounded-xl border border-forest/18 bg-white px-3 py-2 text-sm font-semibold text-forest tabular-nums focus:border-forest focus:outline-none focus:ring-2 focus:ring-gold/30"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: APPOINTMENT HISTORY */}
         {activeTab === 'history' && (
           <div className="rounded-[26px] bg-white border border-forest/12 shadow-[0_10px_30px_rgba(7,59,50,0.05)] overflow-hidden">
-            <div className="p-5 sm:p-6 border-b border-forest/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-4 sm:p-6 border-b border-forest/10 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
                   Audit Log (Local Demo)
                 </p>
-                <h2 className="font-editorial text-3xl font-medium text-forest leading-tight">
+                <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-forest leading-tight">
                   Appointment History
                 </h2>
               </div>
@@ -785,7 +905,61 @@ export default function OwnerDashboardPage() {
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile History Cards */}
+            <div className="lg:hidden divide-y divide-forest/10">
+              {historyAppointments.map((apt) => {
+                const serviceNames = apt.serviceIds
+                  .map((id) => getServiceById(id)?.name)
+                  .filter(Boolean)
+                  .join(', ');
+                return (
+                  <div key={apt.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-mono text-[11px] font-semibold text-forest">
+                          {apt.reference} &middot; {apt.source}
+                        </p>
+                        <p className="font-semibold text-forest text-sm mt-0.5">
+                          {apt.customerName}
+                        </p>
+                        <p className="text-charcoal/60 tabular-nums">{apt.customerPhone}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span
+                          className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${
+                            STATUS_STYLES[apt.status] || STATUS_STYLES.pending
+                          }`}
+                        >
+                          {STATUS_LABELS[apt.status] || apt.status}
+                        </span>
+                        <span className="block text-[10px] text-charcoal/55 mt-1">
+                          {getSlotState(apt).label}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-ivory/55 p-3 space-y-1 text-charcoal/80">
+                      <p className="font-medium text-forest">{serviceNames}</p>
+                      <p className="tabular-nums">
+                        {formatReadableDate(apt.date, nowMs)} &middot;{' '}
+                        {apt.endTime ? `${apt.time} – ${apt.endTime}` : apt.time}
+                      </p>
+                      <p className="text-[11px] text-charcoal/60 font-mono">
+                        Token: {apt.token ? `${apt.token.slice(0, 12)}…` : '—'}
+                        {apt.checkedInAt
+                          ? ` · In ${new Date(apt.checkedInAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop History Table */}
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[680px]">
                 <thead>
                   <tr className="bg-ivory/50 border-b border-forest/10 text-[10px] font-semibold uppercase tracking-[0.18em] text-forest/75">

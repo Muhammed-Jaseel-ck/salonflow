@@ -9,9 +9,9 @@ export default function TeamShowcase({ surface = 'white' }) {
   const bgClass = surface === 'ivory' ? 'bg-ivory' : 'bg-white';
 
   return (
-    <section className={`py-20 sm:py-24 lg:py-28 ${bgClass}`}>
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 lg:mb-14">
+    <section className={`py-14 sm:py-24 lg:py-28 ${bgClass}`}>
+      <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 sm:gap-6 mb-9 sm:mb-12 lg:mb-14">
           <SectionHeading
             eyebrow="The Barbers"
             title="Meet the hands behind the chair."

@@ -91,10 +91,10 @@ export default function QrCodeDisplay({
         </span>
       )}
 
-      {/* QR Frame */}
+      {/* QR Frame — always square on every phone width including 320px */}
       <div
-        className="relative rounded-2xl bg-white border border-gold/55 p-3.5 shadow-[0_12px_34px_rgba(7,59,50,0.08)] flex items-center justify-center"
-        style={{ width: size + 28, height: size + 28, maxWidth: '100%' }}
+        className="relative aspect-square w-full rounded-2xl bg-white border border-gold/55 p-3 sm:p-3.5 shadow-[0_12px_34px_rgba(7,59,50,0.08)] flex items-center justify-center"
+        style={{ maxWidth: size + 28 }}
       >
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-2 text-forest/70 p-4">
@@ -136,13 +136,13 @@ export default function QrCodeDisplay({
       )}
 
       {showDownload && dataUrl && !loading && !error && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 print:hidden">
+        <div className="mt-4 w-full flex flex-col min-[380px]:flex-row flex-wrap items-stretch min-[380px]:items-center justify-center gap-2.5 print:hidden">
           <button
             type="button"
             onClick={handleDownloadQr}
-            className="inline-flex items-center gap-1.5 rounded-full bg-forest px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-ivory hover:bg-charcoal transition-colors"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-forest px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ivory hover:bg-charcoal transition-colors"
           >
-            <Download className="h-3.5 w-3.5 text-gold" />
+            <Download className="h-3.5 w-3.5 text-gold shrink-0" />
             Download QR
           </button>
 
@@ -151,14 +151,14 @@ export default function QrCodeDisplay({
               type="button"
               onClick={handleDownloadPoster}
               disabled={exportingPoster}
-              className="inline-flex items-center gap-1.5 rounded-full border border-forest/25 bg-white px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest hover:bg-ivory transition-colors disabled:opacity-60"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-forest/25 bg-white px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest hover:bg-ivory transition-colors disabled:opacity-60"
             >
               {exportingPoster ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
               ) : (
-                <ImageDown className="h-3.5 w-3.5 text-gold" />
+                <ImageDown className="h-3.5 w-3.5 text-gold shrink-0" />
               )}
-              Print Poster PNG
+              Save Poster PNG
             </button>
           )}
         </div>

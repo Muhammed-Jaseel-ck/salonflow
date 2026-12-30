@@ -12,7 +12,7 @@ export default function HeroBanner() {
   };
 
   return (
-    <section className="relative bg-ivory pt-28 pb-16 sm:pt-32 lg:pt-36 lg:pb-24 overflow-x-clip">
+    <section className="relative bg-ivory pt-24 pb-12 sm:pt-32 sm:pb-16 lg:pt-36 lg:pb-24 overflow-x-clip">
       {/* Architectural Deep Forest Right Backdrop on Desktop */}
       <div
         className="pointer-events-none hidden lg:block absolute top-0 right-0 w-[41%] h-[92%] bg-forest rounded-bl-[64px]"
@@ -23,18 +23,18 @@ export default function HeroBanner() {
         aria-hidden="true"
       />
 
-      <div className="relative mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-8 lg:px-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 lg:gap-10 items-center">
           {/* Left Copy Column */}
           <div className="lg:col-span-7 animate-fade-up">
-            <div className="inline-flex items-center gap-2.5 rounded-full border border-forest/15 bg-white/85 backdrop-blur-sm px-4 py-1.5 mb-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-forest/15 bg-white/85 backdrop-blur-sm px-3.5 py-1.5 mb-4 sm:mb-6 max-w-full">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-forest">
+              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] sm:tracking-[0.2em] text-forest truncate">
                 {shop.name} &middot; {shop.hero.eyebrow}
               </span>
             </div>
 
-            <h1 className="font-editorial text-[3.15rem] leading-[0.98] sm:text-[4.3rem] lg:text-[5rem] xl:text-[5.5rem] font-medium tracking-[-0.02em] text-forest max-w-2xl">
+            <h1 className="font-editorial text-[2.45rem] leading-[1.0] min-[375px]:text-[2.85rem] sm:text-[4.3rem] lg:text-[5rem] xl:text-[5.5rem] font-medium tracking-[-0.02em] text-forest max-w-2xl">
               {shop.hero.headlineStart}{' '}
               <span className="italic font-normal text-charcoal">
                 {shop.hero.headlineItalic}
@@ -42,34 +42,34 @@ export default function HeroBanner() {
               {shop.hero.headlineEnd}
             </h1>
 
-            <p className="mt-6 text-[15.5px] sm:text-[17px] leading-[1.68] text-charcoal/76 max-w-xl">
+            <p className="mt-4 sm:mt-6 text-[15px] sm:text-[17px] leading-[1.62] sm:leading-[1.68] text-charcoal/76 max-w-xl">
               {shop.hero.subtitle}
             </p>
 
             {/* Primary CTAs */}
-            <div className="mt-8 sm:mt-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 animate-fade-up-delay-1">
-              <Button to="/book" variant="primary" size="lg" className="px-8">
+            <div className="mt-6 sm:mt-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-3.5 animate-fade-up-delay-1">
+              <Button to="/book" variant="primary" size="lg" className="px-6 sm:px-8 min-h-[48px]">
                 <CalendarCheck2 className="h-4 w-4 text-gold" />
                 <span>{shop.hero.primaryCta}</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
-              <Button to="/services" variant="outline" size="lg" className="px-8">
+              <Button to="/services" variant="outline" size="lg" className="px-6 sm:px-8 min-h-[48px]">
                 {shop.hero.secondaryCta}
               </Button>
             </div>
 
             {/* Trust Micro Row */}
-            <div className="mt-10 pt-7 border-t border-forest/12 grid grid-cols-3 gap-4 sm:gap-8 max-w-xl animate-fade-up-delay-2">
+            <div className="mt-7 pt-5 sm:mt-10 sm:pt-7 border-t border-forest/12 grid grid-cols-3 gap-2.5 sm:gap-8 max-w-xl animate-fade-up-delay-2">
               {shop.hero.trustPoints.map((pt, idx) => (
-                <div key={pt.label} className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-forest">
-                    {idx === 0 && <Star className="h-3.5 w-3.5 fill-gold text-gold shrink-0" />}
-                    {idx === 2 && <Clock3 className="h-3.5 w-3.5 text-gold shrink-0" />}
-                    <span className="text-xs sm:text-sm font-semibold tabular-nums leading-tight">
+                <div key={pt.label} className="space-y-0.5 sm:space-y-1">
+                  <div className="inline-flex items-center gap-1 sm:gap-1.5 text-forest">
+                    {idx === 0 && <Star className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-gold text-gold shrink-0" />}
+                    {idx === 2 && <Clock3 className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-gold shrink-0" />}
+                    <span className="text-[11px] sm:text-sm font-semibold tabular-nums leading-tight">
                       {pt.value}
                     </span>
                   </div>
-                  <p className="text-[11px] sm:text-xs text-charcoal/65 leading-snug">
+                  <p className="text-[10px] sm:text-xs text-charcoal/65 leading-snug">
                     {pt.label}
                   </p>
                 </div>
@@ -85,7 +85,7 @@ export default function HeroBanner() {
                 aria-hidden="true"
               />
 
-              <div className="relative aspect-[3/4] rounded-t-[180px] rounded-b-[24px] overflow-hidden bg-forest shadow-[0_30px_70px_rgba(7,59,50,0.28)] border border-ivory/15">
+              <div className="relative aspect-[4/4] sm:aspect-[3/4] rounded-t-[130px] sm:rounded-t-[180px] rounded-b-[20px] sm:rounded-b-[24px] overflow-hidden bg-forest shadow-[0_24px_60px_rgba(7,59,50,0.25)] border border-ivory/15">
                 <img
                   src={shop.hero.image}
                   alt={shop.hero.imageAlt}
@@ -107,7 +107,7 @@ export default function HeroBanner() {
               <Link
                 to="/book"
                 onClick={handleFeaturedClick}
-                className="group absolute -bottom-5 left-3 right-3 sm:-left-10 sm:right-auto sm:w-[295px] rounded-2xl bg-white/96 backdrop-blur-md border border-forest/12 p-4 shadow-[0_20px_50px_rgba(7,59,50,0.18)] hover:border-gold transition-all duration-300"
+                className="group absolute -bottom-4 left-2.5 right-2.5 sm:-bottom-5 sm:-left-10 sm:right-auto sm:w-[295px] rounded-2xl bg-white/96 backdrop-blur-md border border-forest/12 p-3.5 sm:p-4 shadow-[0_20px_50px_rgba(7,59,50,0.18)] hover:border-gold transition-all duration-300"
               >
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-forest/65 mb-1">
                   Most Booked Ritual

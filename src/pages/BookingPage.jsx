@@ -98,24 +98,31 @@ export default function BookingPage() {
     }
   }, [user]);
 
-  // Apply ?service= / state service pre-selection once activeServices are loaded
+  // Apply ?service= / state service pre-selection cleanly (StrictMode-safe!)
   useEffect(() => {
     if (activeServices.length === 0) return;
     const paramService = searchParams.get('service') || location.state?.serviceId;
-    if (paramService && appliedParamRef.current !== `${shop.slug}:${paramService}`) {
+    const paramKey = paramService ? `${shop.slug}:${paramService}` : '';
+
+    if (paramService) {
       const found = activeServices.find(
         (s) => String(s.id) === String(paramService) || s.slug === String(paramService)
       );
       if (found) {
-        appliedParamRef.current = `${shop.slug}:${paramService}`;
-        setSelectedServiceId(found.id);
+        if (appliedParamRef.current !== paramKey) {
+          appliedParamRef.current = paramKey;
+          setSelectedServiceId(found.id);
+        }
         return;
       }
+      // Wait for backend catalog to load if numeric ID doesn't match fallback strings yet
+      if (salonLoading) return;
     }
+
     if (!selectedServiceId || !activeServices.some((s) => String(s.id) === String(selectedServiceId))) {
       setSelectedServiceId(activeServices[0].id);
     }
-  }, [activeServices, searchParams, location.state, shop.slug, selectedServiceId]);
+  }, [activeServices, searchParams, location.state, shop.slug, selectedServiceId, salonLoading]);
 
   // Apply ?barber= & ?date= URL params once
   useEffect(() => {

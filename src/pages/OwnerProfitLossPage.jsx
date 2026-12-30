@@ -54,8 +54,11 @@ function getPeriodRange(period, todayISO) {
   if (period === 'all') return {};
   if (period === 'today') return { start_date: todayISO, end_date: todayISO };
   if (period === 'month') {
+    const [y, m] = todayISO.split('-').map(Number);
     const start = `${todayISO.slice(0, 7)}-01`;
-    return { start_date: start, end_date: todayISO };
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const end = `${todayISO.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`;
+    return { start_date: start, end_date: end };
   }
   // week: last 7 days inclusive
   const [y, m, d] = todayISO.split('-').map(Number);

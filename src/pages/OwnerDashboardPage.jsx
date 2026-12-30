@@ -230,7 +230,9 @@ export default function OwnerDashboardPage() {
       setQrPayload(qr);
       setServices(Array.isArray(srvs) ? srvs : []);
       setStaff(Array.isArray(stf) ? stf : []);
-      setAttendance(Array.isArray(att) ? att : []);
+      setAttendance(
+        Array.isArray(att?.records) ? att.records : Array.isArray(att) ? att : []
+      );
       setLeaves(Array.isArray(lv) ? lv : []);
       setAuditLogs(Array.isArray(logs) ? logs : []);
     } catch (err) {
@@ -986,7 +988,10 @@ export default function OwnerDashboardPage() {
                               {q.status}
                             </span>
                             <p className="text-xs text-charcoal/65 mt-0.5">
-                              {q.service_name || 'Walk-in'} &middot; {q.assigned_staff_name || 'Unassigned'} &middot; {q.entry_source}
+                              {q.service_name || 'Walk-in'} &middot; {q.assigned_staff_name || 'Unassigned'} &middot;{' '}
+                              {String(q.entry_source || 'walk_in')
+                                .replace(/_/g, ' ')
+                                .replace(/\b\w/g, (c) => c.toUpperCase())}
                             </p>
                           </div>
                           <div className="flex flex-wrap gap-1.5">

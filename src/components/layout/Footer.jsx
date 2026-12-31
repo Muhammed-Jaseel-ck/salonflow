@@ -65,7 +65,7 @@ export default function Footer() {
                   to="/my-bookings"
                   className="hover:text-ivory transition-colors"
                 >
-                  My Bookings
+                  Track Booking
                 </Link>
               </li>
               <li>
@@ -74,7 +74,7 @@ export default function Footer() {
                   className="inline-flex items-center gap-1.5 text-gold/90 hover:text-gold transition-colors"
                 >
                   <LockKeyhole className="h-3.5 w-3.5" />
-                  {ownerSession ? 'Owner Dashboard' : 'Portal Sign In'}
+                  {ownerSession ? 'Owner Dashboard' : 'Owner / Staff Login'}
                 </Link>
               </li>
             </ul>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Menu, X, LockKeyhole, Phone } from 'lucide-react';
+import { Menu, X, LockKeyhole, Phone, CalendarCheck } from 'lucide-react';
 import ShopLogo from '../common/ShopLogo';
 import Button from '../common/Button';
 import { useShop } from '../../context/ShopContext';
@@ -19,7 +19,7 @@ export default function Navbar() {
   const location = useLocation();
 
   const accountDestination = !user
-    ? '/login'
+    ? '/my-bookings'
     : user.role === 'super_admin'
     ? '/admin'
     : user.role === 'salon_owner'
@@ -29,14 +29,14 @@ export default function Navbar() {
     : '/my-bookings';
 
   const accountLabel = !user
-    ? 'Sign In'
+    ? 'My Booking'
     : user.role === 'super_admin'
     ? 'Admin'
     : user.role === 'salon_owner'
     ? 'Dashboard'
     : user.role === 'staff'
     ? 'Staff Portal'
-    : 'My Bookings';
+    : 'My Booking';
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -117,7 +117,11 @@ export default function Navbar() {
               to={accountDestination}
               className="inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.04em] text-forest/85 hover:text-forest transition-colors"
             >
-              <LockKeyhole className="h-3.5 w-3.5 text-gold" />
+              {user ? (
+                <LockKeyhole className="h-3.5 w-3.5 text-gold" />
+              ) : (
+                <CalendarCheck className="h-3.5 w-3.5 text-gold" />
+              )}
               <span>{accountLabel}</span>
             </Link>
 
@@ -186,7 +190,7 @@ export default function Navbar() {
                   className="py-4 font-editorial text-2xl text-gold hover:text-ivory transition-colors flex items-center justify-between"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <LockKeyhole className="h-4 w-4" />
+                    {user ? <LockKeyhole className="h-4 w-4" /> : <CalendarCheck className="h-4 w-4" />}
                     {accountLabel}
                   </span>
                   <span className="text-gold/70 text-sm font-sans">&rarr;</span>

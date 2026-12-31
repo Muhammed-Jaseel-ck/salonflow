@@ -18,6 +18,18 @@ import {
 
 const ShopContext = createContext(null);
 const LAST_BOOKING_KEY = 'salonflow_last_booking_v2';
+const GUEST_BOOKINGS_KEY = 'salonflow_guest_bookings_v1';
+
+function loadGuestBookings() {
+  try {
+    const raw = localStorage.getItem(GUEST_BOOKINGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function slugifyName(name) {
   return String(name || '')
@@ -155,20 +167,43 @@ export function ShopProvider({ children, config = shopConfig }) {
 
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [lastBooking, setLastBookingState] = useState(loadLastBooking);
+  const [guestBookings, setGuestBookings] = useState(loadGuestBookings);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const setLastBooking = useCallback((record) => {
-    setLastBookingState(record);
-    try {
-      if (record) {
-        localStorage.setItem(LAST_BOOKING_KEY, JSON.stringify(record));
-      } else {
-        localStorage.removeItem(LAST_BOOKING_KEY);
+  const saveGuestBooking = useCallback((record) => {
+    if (!record?.booking_token) return;
+    setGuestBookings((prev) => {
+      const next = [
+        record,
+        ...prev.filter((b) => b.booking_token !== record.booking_token),
+      ].slice(0, 20);
+      try {
+        localStorage.setItem(GUEST_BOOKINGS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage failures
       }
-    } catch {
-      // ignore storage failures
-    }
+      return next;
+    });
   }, []);
+
+  const setLastBooking = useCallback(
+    (record) => {
+      setLastBookingState(record);
+      try {
+        if (record) {
+          localStorage.setItem(LAST_BOOKING_KEY, JSON.stringify(record));
+        } else {
+          localStorage.removeItem(LAST_BOOKING_KEY);
+        }
+      } catch {
+        // ignore storage failures
+      }
+      if (record?.booking_token) {
+        saveGuestBooking(record);
+      }
+    },
+    [saveGuestBooking]
+  );
 
   const refreshAvailabilityNow = useCallback(() => {
     setNowMs(Date.now());
@@ -543,6 +578,8 @@ export function ShopProvider({ children, config = shopConfig }) {
       clearServiceSelection,
       lastBooking,
       setLastBooking,
+      guestBookings,
+      saveGuestBooking,
       getServiceById,
       getBarberById,
       calculateTotals,
@@ -576,6 +613,8 @@ export function ShopProvider({ children, config = shopConfig }) {
       clearServiceSelection,
       lastBooking,
       setLastBooking,
+      guestBookings,
+      saveGuestBooking,
       getServiceById,
       getBarberById,
       calculateTotals,

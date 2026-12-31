@@ -30,7 +30,7 @@ const STATUS_LABELS = {
 };
 
 export default function BookingSuccessPage() {
-  const { shop, lastBooking, isAuthenticated, formatMoney } = useShop();
+  const { shop, lastBooking, formatMoney } = useShop();
   const location = useLocation();
 
   const booking = location.state?.booking || lastBooking;
@@ -266,15 +266,13 @@ export default function BookingSuccessPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-charcoal/58">
               <span>Present your token or QR at the front desk when you arrive.</span>
-              {isAuthenticated && (
-                <Link
-                  to="/my-bookings"
-                  className="inline-flex items-center gap-1 font-semibold text-forest hover:text-charcoal"
-                >
-                  View My Bookings
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              )}
+              <Link
+                to="/my-bookings"
+                className="inline-flex items-center gap-1 font-semibold text-forest hover:text-charcoal"
+              >
+                Track My Booking
+                <ArrowRight className="h-3 w-3" />
+              </Link>
             </div>
           </div>
         </div>

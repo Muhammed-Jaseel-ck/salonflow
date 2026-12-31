@@ -12,7 +12,6 @@ import ServicesPage from './pages/ServicesPage';
 import BookingPage from './pages/BookingPage';
 import BookingSuccessPage from './pages/BookingSuccessPage';
 import VerifyTokenPage from './pages/VerifyTokenPage';
-import AuthPage from './pages/AuthPage';
 import MyBookingsPage from './pages/MyBookingsPage';
 import RegisterSalonPage from './pages/RegisterSalonPage';
 import OwnerLoginPage from './pages/OwnerLoginPage';
@@ -95,19 +94,12 @@ export default function App() {
             <Route path="/verify/:token" element={<VerifyTokenPage />} />
             <Route path="/booking-success" element={<BookingSuccessPage />} />
             <Route path="/register-salon" element={<RegisterSalonPage />} />
-            <Route
-              path="/my-bookings"
-              element={
-                <ProtectedRoute loginPath="/login">
-                  <MyBookingsPage />
-                </ProtectedRoute>
-              }
-            />
+            <Route path="/my-bookings" element={<MyBookingsPage />} />
           </Route>
 
-          {/* Unified Auth Routes */}
-          <Route path="/login" element={<AuthPage defaultMode="login" />} />
-          <Route path="/register" element={<AuthPage defaultMode="register" />} />
+          {/* Portal Auth Routes (Owner, Staff & Admin Only — Customers Never Log In) */}
+          <Route path="/login" element={<Navigate to="/owner/login" replace />} />
+          <Route path="/register" element={<Navigate to="/register-salon" replace />} />
 
           {/* Shop Owner Portal */}
           <Route path="/owner/login" element={<OwnerLoginPage />} />

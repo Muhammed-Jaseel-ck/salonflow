@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Check,
   Clock,
@@ -13,8 +13,6 @@ import {
   Phone,
   Loader2,
   RefreshCw,
-  LogIn,
-  UserPlus,
 } from 'lucide-react';
 import SectionHeading from '../components/common/SectionHeading';
 import Button from '../components/common/Button';
@@ -33,10 +31,6 @@ import {
 export default function BookingPage() {
   const {
     shop,
-    user,
-    isAuthenticated,
-    login,
-    register,
     dailySummary,
     setLastBooking,
     nowMs,
@@ -74,29 +68,14 @@ export default function BookingPage() {
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotsError, setSlotsError] = useState('');
 
-  // Guest / Account contact details
+  // Guest contact details (no login or signup required!)
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Inline quick auth when booking while signed out
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
-  const [authPassword, setAuthPassword] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState('');
-
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Sync user profile into contact inputs whenever user logs in
-  useEffect(() => {
-    if (user) {
-      setCustomerName((prev) => prev || user.name || '');
-      setCustomerPhone((prev) => prev || user.phone || '');
-      setCustomerEmail((prev) => prev || user.email || '');
-    }
-  }, [user]);
 
   // Apply ?service= / state service pre-selection cleanly (StrictMode-safe!)
   useEffect(() => {
@@ -115,7 +94,6 @@ export default function BookingPage() {
         }
         return;
       }
-      // Wait for backend catalog to load if numeric ID doesn't match fallback strings yet
       if (salonLoading) return;
     }
 
@@ -149,7 +127,6 @@ export default function BookingPage() {
     [barberId, bookableBarbers]
   );
 
-  // Check salon ID is a real numeric backend ID before calling live API
   const hasBackendSalon = Number.isInteger(Number(shop.id)) && Number(shop.id) > 0;
   const hasBackendService =
     chosenService && Number.isInteger(Number(chosenService.id)) && Number(chosenService.id) > 0;
@@ -169,7 +146,6 @@ export default function BookingPage() {
       setSlots(rawSlots);
       setAvailNotes(Array.isArray(data?.notes) ? data.notes : []);
 
-      // Keep selectedSlot if it is still available; otherwise try ?time= match once
       setSelectedSlot((prev) => {
         if (prev) {
           const stillOpen = rawSlots.find(
@@ -201,7 +177,6 @@ export default function BookingPage() {
     loadAvailability();
   }, [loadAvailability]);
 
-  // Refresh availability on window focus and every 30s
   useEffect(() => {
     const timer = window.setInterval(loadAvailability, 30000);
     const onFocus = () => loadAvailability();
@@ -212,7 +187,6 @@ export default function BookingPage() {
     };
   }, [loadAvailability]);
 
-  // Group slots by start_at so "Any Available" shows one clean button per time with count
   const displaySlots = useMemo(() => {
     if (barberId !== 'any') {
       return slots.map((s) => ({ ...s, freeCount: 1 }));
@@ -229,43 +203,6 @@ export default function BookingPage() {
     return Array.from(grouped.values());
   }, [slots, barberId]);
 
-  const handleInlineAuth = async () => {
-    setAuthError('');
-    if (!customerEmail.trim() || !authPassword) {
-      setAuthError('Please enter your email address and password.');
-      return;
-    }
-    if (authMode === 'register' && !customerName.trim()) {
-      setAuthError('Please enter your full name to create an account.');
-      return;
-    }
-    if (authMode === 'register' && authPassword.length < 8) {
-      setAuthError('Password must be at least 8 characters.');
-      return;
-    }
-    setAuthBusy(true);
-    try {
-      const res =
-        authMode === 'login'
-          ? await login(customerEmail, authPassword)
-          : await register({
-              name: customerName.trim(),
-              email: customerEmail.trim(),
-              phone: customerPhone.trim(),
-              password: authPassword,
-              role: 'customer',
-            });
-      if (!res.ok) {
-        setAuthError(res.error || 'Authentication failed.');
-      } else {
-        setAuthPassword('');
-        setFormError('');
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -278,16 +215,16 @@ export default function BookingPage() {
       setFormError('Please pick an available time slot.');
       return;
     }
-    if (!isAuthenticated) {
-      setFormError('Please sign in or create an account in Step 04 to confirm your booking.');
-      return;
-    }
     if (!customerName.trim()) {
       setFormError('Please enter your full name.');
       return;
     }
     if (customerPhone.replace(/\D/g, '').length < 7) {
       setFormError('Please enter a valid mobile or phone number (at least 7 digits).');
+      return;
+    }
+    if (customerEmail.trim() && !customerEmail.includes('@')) {
+      setFormError('Please enter a valid email address or leave it blank.');
       return;
     }
 
@@ -322,8 +259,6 @@ export default function BookingPage() {
     }
   };
 
-  const currentQueryNext = encodeURIComponent(`${location.pathname}${location.search}`);
-
   return (
     <>
       {/* Header */}
@@ -336,13 +271,12 @@ export default function BookingPage() {
             </span>
           )}
           <SectionHeading
-            eyebrow="Live Online Reservation"
+            eyebrow="Instant Online Reservation"
             tone="light"
             title="Book your chair."
-            subtitle={`Reserve directly at ${shop.name}. Slots are checked live against staff schedules, breaks, and approved leaves, then locked atomically.`}
+            subtitle={`Reserve directly at ${shop.name} — no account or sign-up needed. Choose a service, pick a live slot, and receive your booking QR token instantly.`}
           />
 
-          {/* Shop Info + Live Status Strip */}
           <div className="mt-7 pt-6 border-t border-ivory/15 flex flex-wrap items-center gap-x-8 gap-y-2.5 text-xs text-ivory/78">
             <span className="inline-flex items-center gap-2">
               <MapPin className="h-3.5 w-3.5 text-gold shrink-0" />
@@ -554,7 +488,7 @@ export default function BookingPage() {
                 </div>
               </div>
 
-              {/* Step 3: Live Date & Time Slots from Django */}
+              {/* Step 3: Live Date & Time Slots */}
               <div className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_6px_22px_rgba(7,59,50,0.03)] space-y-6">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -573,7 +507,6 @@ export default function BookingPage() {
                   <Calendar className="h-5 w-5 text-gold shrink-0" />
                 </div>
 
-                {/* Date Strip */}
                 <div className="flex gap-2.5 overflow-x-auto pb-2 no-scrollbar">
                   {upcomingDates.map((d) => {
                     const active = selectedDate === d.iso;
@@ -613,7 +546,6 @@ export default function BookingPage() {
                   })}
                 </div>
 
-                {/* Time Slots */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest/75">
@@ -721,99 +653,65 @@ export default function BookingPage() {
                 </div>
               </div>
 
-              {/* Step 4: Account & Contact Details */}
+              {/* Step 4: Contact Details (Guest Checkout — No Account Needed) */}
               <div className="rounded-[24px] bg-white border border-forest/12 p-5 sm:p-7 shadow-[0_6px_22px_rgba(7,59,50,0.03)] space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-forest text-gold text-xs font-semibold tabular-nums">
-                      04
-                    </span>
-                    <div>
-                      <h2 className="font-editorial text-2xl font-medium text-forest leading-tight">
-                        {isAuthenticated ? 'Your Contact Details' : 'Sign In & Confirm Details'}
-                      </h2>
-                      <p className="text-xs text-charcoal/60">
-                        {isAuthenticated
-                          ? `Signed in as ${user.email}`
-                          : 'Sign in or create a quick customer account to lock your chair.'}
-                      </p>
-                    </div>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-forest text-gold text-xs font-semibold tabular-nums">
+                    04
+                  </span>
+                  <div>
+                    <h2 className="font-editorial text-2xl font-medium text-forest leading-tight">
+                      Your Contact Details
+                    </h2>
+                    <p className="text-xs text-charcoal/60">
+                      No sign-up required — used only for your booking confirmation and token lookup.
+                    </p>
                   </div>
-                  {!isAuthenticated && (
-                    <div className="inline-flex rounded-full border border-forest/15 bg-ivory/60 p-1 text-[11px] font-semibold">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode('login');
-                          setAuthError('');
-                        }}
-                        className={`rounded-full px-3 py-1 transition-colors ${
-                          authMode === 'login' ? 'bg-forest text-ivory' : 'text-forest'
-                        }`}
-                      >
-                        Sign In
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode('register');
-                          setAuthError('');
-                        }}
-                        className={`rounded-full px-3 py-1 transition-colors ${
-                          authMode === 'register' ? 'bg-forest text-ivory' : 'text-forest'
-                        }`}
-                      >
-                        New Account
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {(isAuthenticated || authMode === 'register') && (
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="booking-name"
-                        className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-forest/80 mb-1.5"
-                      >
-                        Full Name *
-                      </label>
-                      <input
-                        id="booking-name"
-                        type="text"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="e.g. Arjun Patel"
-                        className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
-                      />
-                    </div>
-                  )}
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="booking-name"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-forest/80 mb-1.5"
+                    >
+                      Full Name *
+                    </label>
+                    <input
+                      id="booking-name"
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="e.g. Arjun Patel"
+                      className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
+                    />
+                  </div>
 
-                  {(isAuthenticated || authMode === 'register') && (
-                    <div>
-                      <label
-                        htmlFor="booking-phone"
-                        className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-forest/80 mb-1.5"
-                      >
-                        Phone Number *
-                      </label>
-                      <input
-                        id="booking-phone"
-                        type="tel"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="+91-98111-11001"
-                        className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
-                      />
-                    </div>
-                  )}
+                  <div>
+                    <label
+                      htmlFor="booking-phone"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-forest/80 mb-1.5"
+                    >
+                      Phone Number *
+                    </label>
+                    <input
+                      id="booking-phone"
+                      type="tel"
+                      required
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="+91 98111 11001"
+                      className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
+                    />
+                  </div>
 
                   <div>
                     <label
                       htmlFor="booking-email"
                       className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-forest/80 mb-1.5"
                     >
-                      Email Address {!isAuthenticated ? '*' : '(Optional)'}
+                      Email Address (Optional)
                     </label>
                     <input
                       id="booking-email"
@@ -824,58 +722,6 @@ export default function BookingPage() {
                       className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
                     />
                   </div>
-
-                  {!isAuthenticated && (
-                    <div>
-                      <label
-                        htmlFor="booking-password"
-                        className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-forest/80 mb-1.5"
-                      >
-                        Password *
-                      </label>
-                      <input
-                        id="booking-password"
-                        type="password"
-                        value={authPassword}
-                        onChange={(e) => setAuthPassword(e.target.value)}
-                        placeholder={authMode === 'register' ? 'Min 8 characters' : 'Your password'}
-                        className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-3 text-sm text-charcoal focus:border-forest focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30"
-                      />
-                    </div>
-                  )}
-
-                  {!isAuthenticated && (
-                    <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <button
-                        type="button"
-                        disabled={authBusy}
-                        onClick={handleInlineAuth}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-forest px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ivory hover:bg-charcoal transition-colors disabled:opacity-60"
-                      >
-                        {authBusy ? (
-                          <Loader2 className="h-4 w-4 animate-spin text-gold" />
-                        ) : authMode === 'login' ? (
-                          <LogIn className="h-4 w-4 text-gold" />
-                        ) : (
-                          <UserPlus className="h-4 w-4 text-gold" />
-                        )}
-                        {authMode === 'login' ? 'Sign In & Continue' : 'Create Account & Continue'}
-                      </button>
-                      <Link
-                        to={`/login?next=${currentQueryNext}`}
-                        className="text-xs font-medium text-forest underline underline-offset-2"
-                      >
-                        Open full sign-in page
-                      </Link>
-                    </div>
-                  )}
-
-                  {authError && (
-                    <div className="sm:col-span-2 flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs text-amber-950">
-                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                      <span>{authError}</span>
-                    </div>
-                  )}
 
                   <div className="sm:col-span-2">
                     <label
@@ -992,11 +838,10 @@ export default function BookingPage() {
 
                 <p className="flex items-center justify-center gap-1.5 text-[11px] text-ivory/60 text-center">
                   <ShieldCheck className="h-3.5 w-3.5 text-gold shrink-0" />
-                  Atomic conflict protection &middot; Pay in shop
+                  No login required &middot; Pay in shop
                 </p>
               </div>
 
-              {/* Shop Information Card */}
               <div className="rounded-[22px] bg-white border border-forest/12 p-5 shadow-[0_6px_22px_rgba(7,59,50,0.04)] space-y-3.5 text-xs">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">

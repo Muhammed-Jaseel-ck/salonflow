@@ -107,8 +107,6 @@ Open `http://localhost:5173`.
 | **Staff Barber #2** | Urban Cuts — Devon Brooks (`/staff`) | `devon@urbancuts.demo` | `StaffPass#2026` |
 | **Customer #1** | Arjun Patel (`/my-bookings`) | `arjun@customer.demo` | `Customer#2026` |
 | **Customer #2** | Ryan Torres (`/my-bookings`) | `ryan@customer.demo` | `Customer#2026` |
-| **Salon Owner #2** | Savile Grooming Lounge (`/s/savile-grooming`) | `owner@savile.demo` | `SavileOwner#2026` |
-| **Staff #2** | Savile Grooming — Aarav Mehta | `aarav@savile.demo` | `StaffPass#2026` |
 | **Pending Salon Owner** | The Brass Chair Atelier (Pending Approval) | `owner@brasschair.demo` | `BrassOwner#2026` |
 
 ---

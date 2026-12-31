@@ -1,10 +1,12 @@
 from datetime import date as date_type
+import hmac
+import re
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,6 +18,8 @@ from apps.appointments.serializers import (
     AppointmentCreateSerializer,
     AppointmentRescheduleSerializer,
     AppointmentSerializer,
+    GuestCancelSerializer,
+    GuestLookupSerializer,
 )
 from apps.appointments.services import (
     cancel_appointment,
@@ -39,7 +43,13 @@ from apps.services.models import Service, StaffService
 
 
 class AppointmentCreateView(APIView):
-    permission_classes = [IsAuthenticated]
+    """
+    Public booking endpoint — customers do NOT need to sign up or log in.
+    Throttled via `booking` scope; authenticated owners/staff may also create
+    walk-in appointments directly.
+    """
+
+    permission_classes = [AllowAny]
     throttle_scope = "booking"
 
     def post(self, request):
@@ -57,11 +67,20 @@ class AppointmentCreateView(APIView):
                 code="invalid_service",
             )
 
-        is_member = user_is_salon_member(request.user, salon.id)
-        customer_user = None if is_member and data.get("customer_name") else request.user
-        customer_name = (data.get("customer_name") or request.user.name or "").strip()
-        customer_phone = (data.get("customer_phone") or request.user.phone or "").strip()
-        customer_email = (data.get("customer_email") or (request.user.email if customer_user else "")).strip()
+        is_auth = bool(request.user and request.user.is_authenticated)
+        is_member = is_auth and user_is_salon_member(request.user, salon.id)
+        customer_user = (
+            None if (not is_auth or (is_member and data.get("customer_name"))) else request.user
+        )
+        customer_name = (
+            data.get("customer_name") or (request.user.name if is_auth else "") or ""
+        ).strip()
+        customer_phone = (
+            data.get("customer_phone") or (request.user.phone if is_auth else "") or ""
+        ).strip()
+        customer_email = (
+            data.get("customer_email") or (request.user.email if customer_user else "")
+        ).strip()
 
         if not customer_name or not customer_phone:
             raise SalonFlowAPIException(
@@ -286,6 +305,90 @@ class AppointmentCompleteView(APIView):
         updated = complete_appointment(
             appointment=appointment,
             actor=request.user,
+            request=request,
+        )
+        return Response(AppointmentSerializer(updated).data)
+
+
+def _normalize_phone_digits(raw_phone: str) -> str:
+    return re.sub(r"\D", "", str(raw_phone or ""))
+
+
+def _find_guest_appointment(booking_token: str, customer_phone: str) -> Appointment:
+    token_clean = str(booking_token or "").strip()
+    phone_digits = _normalize_phone_digits(customer_phone)
+    if not token_clean or len(phone_digits) < 7:
+        raise SalonFlowAPIException(
+            detail="No booking matches that token and phone number.",
+            code="booking_not_found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    appointment = (
+        Appointment.objects.select_related("salon", "staff", "service", "queue_entry")
+        .filter(booking_token__iexact=token_clean)
+        .first()
+    )
+    if appointment is None:
+        raise SalonFlowAPIException(
+            detail="No booking matches that token and phone number.",
+            code="booking_not_found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    stored_digits = _normalize_phone_digits(appointment.customer_phone)
+    # Match last 10 digits if both have >=10 digits, otherwise exact normalized digits
+    a = stored_digits[-10:] if len(stored_digits) >= 10 else stored_digits
+    b = phone_digits[-10:] if len(phone_digits) >= 10 else phone_digits
+    if not a or not hmac.compare_digest(a, b):
+        raise SalonFlowAPIException(
+            detail="No booking matches that token and phone number.",
+            code="booking_not_found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    return appointment
+
+
+class GuestAppointmentLookupView(APIView):
+    """
+    Allows customers WITHOUT an account to look up their own booking using
+    BOTH the opaque booking_token and the matching phone number.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "booking"
+
+    def post(self, request):
+        serializer = GuestLookupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        appointment = _find_guest_appointment(
+            serializer.validated_data["booking_token"],
+            serializer.validated_data["customer_phone"],
+        )
+        return Response(AppointmentSerializer(appointment).data)
+
+
+class GuestAppointmentCancelView(APIView):
+    """
+    Allows customers WITHOUT an account to cancel their own booking using
+    BOTH the opaque booking_token and the matching phone number.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "booking"
+
+    def post(self, request):
+        serializer = GuestCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        appointment = _find_guest_appointment(
+            serializer.validated_data["booking_token"],
+            serializer.validated_data["customer_phone"],
+        )
+        updated = cancel_appointment(
+            appointment=appointment,
+            actor=None,
+            reason=serializer.validated_data.get("reason", ""),
             request=request,
         )
         return Response(AppointmentSerializer(updated).data)

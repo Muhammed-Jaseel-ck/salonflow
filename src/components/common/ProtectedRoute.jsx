@@ -4,14 +4,14 @@ import { Loader2 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 
 function resolveRoleHome(user) {
-  if (!user) return '/login';
+  if (!user) return '/owner/login';
   if (user.role === 'super_admin') return '/admin';
   if (user.role === 'salon_owner') return '/owner/dashboard';
   if (user.role === 'staff') return '/staff';
-  return '/my-bookings';
+  return '/';
 }
 
-export default function ProtectedRoute({ children, roles = null, loginPath = null }) {
+export default function ProtectedRoute({ children, roles = null, loginPath = '/owner/login' }) {
   const { user, authLoading, ownerMembership, staffMembership } = useShop();
   const location = useLocation();
 

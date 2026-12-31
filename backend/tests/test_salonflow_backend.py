@@ -857,3 +857,101 @@ def test_super_admin_pnl_and_openapi_schema():
     # OpenAPI schema endpoint works cleanly
     r_schema = APIClient().get("/api/schema/")
     assert r_schema.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# 11. GUEST (NO LOGIN / NO SIGNUP) BOOKING, LOOKUP & CANCEL TESTS
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_guest_booking_lookup_and_cancel_without_auth():
+    tenant = create_tenant_fixture("guest")
+    anon = APIClient()
+    d = next_future_date(3)
+    start_iso = ist_dt(d, 13, 0).isoformat()
+
+    # Guest booking without customer_name/phone -> 400
+    r_missing = anon.post(
+        "/api/appointments/",
+        {
+            "salon_id": tenant["salon"].id,
+            "service_id": tenant["service"].id,
+            "staff_id": tenant["staff"].id,
+            "start_at": start_iso,
+        },
+        format="json",
+    )
+    assert r_missing.status_code == 400
+    assert r_missing.json()["code"] == "missing_customer_details"
+
+    # Valid guest booking -> 201 with customer_id = None
+    r_book = anon.post(
+        "/api/appointments/",
+        {
+            "salon_id": tenant["salon"].id,
+            "service_id": tenant["service"].id,
+            "staff_id": tenant["staff"].id,
+            "start_at": start_iso,
+            "customer_name": "Guest Walkin",
+            "customer_phone": "+91 98765-43210",
+        },
+        format="json",
+    )
+    assert r_book.status_code == 201
+    token = r_book.json()["booking_token"]
+    assert r_book.json()["customer_id"] is None
+
+    # Duplicate guest booking on same slot -> 409 Conflict
+    r_dup = anon.post(
+        "/api/appointments/",
+        {
+            "salon_id": tenant["salon"].id,
+            "service_id": tenant["service"].id,
+            "staff_id": tenant["staff"].id,
+            "start_at": start_iso,
+            "customer_name": "Second Guest",
+            "customer_phone": "+91 90000-00000",
+        },
+        format="json",
+    )
+    assert r_dup.status_code == 409
+
+    # Guest lookup with WRONG phone -> 404 (no PII leaked)
+    r_wrong = anon.post(
+        "/api/appointments/guest-lookup/",
+        {"booking_token": token, "customer_phone": "1111111111"},
+        format="json",
+    )
+    assert r_wrong.status_code == 404
+    assert "Guest Walkin" not in str(r_wrong.json())
+
+    # Guest lookup with MATCHING token + phone (different formatting) -> 200
+    r_lookup = anon.post(
+        "/api/appointments/guest-lookup/",
+        {"booking_token": token.lower(), "customer_phone": "9876543210"},
+        format="json",
+    )
+    assert r_lookup.status_code == 200
+    assert r_lookup.json()["customer_name"] == "Guest Walkin"
+
+    # Guest cancel releases the slot immediately -> rebooking succeeds (201)
+    r_cancel = anon.post(
+        "/api/appointments/guest-cancel/",
+        {"booking_token": token, "customer_phone": "9876543210", "reason": "Running late"},
+        format="json",
+    )
+    assert r_cancel.status_code == 200
+    assert r_cancel.json()["status"] == "cancelled"
+
+    r_rebook = anon.post(
+        "/api/appointments/",
+        {
+            "salon_id": tenant["salon"].id,
+            "service_id": tenant["service"].id,
+            "staff_id": tenant["staff"].id,
+            "start_at": start_iso,
+            "customer_name": "Third Guest",
+            "customer_phone": "9123456789",
+        },
+        format="json",
+    )
+    assert r_rebook.status_code == 201

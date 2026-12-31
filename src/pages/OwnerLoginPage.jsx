@@ -10,7 +10,7 @@ function resolveDestination(user, nextParam) {
   if (user?.role === 'super_admin') return '/admin';
   if (user?.role === 'salon_owner') return '/owner/dashboard';
   if (user?.role === 'staff') return '/staff';
-  return '/my-bookings';
+  return '/';
 }
 
 export default function OwnerLoginPage() {
@@ -121,10 +121,10 @@ export default function OwnerLoginPage() {
               <LockKeyhole className="h-5 w-5" />
             </div>
             <h2 className="font-editorial text-4xl font-medium text-forest leading-tight">
-              Console Sign In
+              Owner, Staff &amp; Admin Sign In
             </h2>
             <p className="mt-2 text-sm text-charcoal/70">
-              Sign in to access your portal for <strong className="text-forest">{shop.name}</strong>.
+              Restricted portal for <strong className="text-forest">{shop.name}</strong> owners, staff, and administrators. Customers can book directly without signing in.
             </p>
           </div>
 

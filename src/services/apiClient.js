@@ -234,7 +234,16 @@ export const api = {
   getAvailability: (params) => apiRequest('/availability/', { params }),
 
   // Appointments
-  createAppointment: (payload) => apiRequest('/appointments/', { method: 'POST', body: payload }),
+  createAppointment: (payload) =>
+    apiRequest('/appointments/', {
+      method: 'POST',
+      body: payload,
+      skipAuth: !getStoredTokens()?.access,
+    }),
+  guestLookupAppointment: (payload) =>
+    apiRequest('/appointments/guest-lookup/', { method: 'POST', body: payload, skipAuth: true }),
+  guestCancelAppointment: (payload) =>
+    apiRequest('/appointments/guest-cancel/', { method: 'POST', body: payload, skipAuth: true }),
   listMyAppointments: (params) => apiRequest('/appointments/my/', { params }),
   listSalonAppointments: (salonId, params) =>
     apiRequest(`/salons/${salonId}/appointments/`, { params }),

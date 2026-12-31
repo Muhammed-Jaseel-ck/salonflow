@@ -12,7 +12,7 @@ export default function MobileBottomNav() {
   const location = useLocation();
 
   const accountTo = !user
-    ? '/login'
+    ? '/my-bookings'
     : user.role === 'super_admin'
     ? '/admin'
     : user.role === 'salon_owner'
@@ -45,13 +45,12 @@ export default function MobileBottomNav() {
         location.pathname === '/booking-success',
     },
     {
-      label: user ? 'Account' : 'Sign In',
+      label: user && ['super_admin', 'salon_owner', 'staff'].includes(user.role) ? 'Portal' : 'My Booking',
       to: accountTo,
       Icon: User,
       isActive:
         location.pathname.startsWith('/owner') ||
         location.pathname.startsWith('/my-bookings') ||
-        location.pathname.startsWith('/login') ||
         location.pathname.startsWith('/staff') ||
         location.pathname.startsWith('/admin'),
     },

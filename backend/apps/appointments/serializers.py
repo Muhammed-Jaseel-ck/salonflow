@@ -98,3 +98,14 @@ class AppointmentRescheduleSerializer(serializers.Serializer):
 
 class AppointmentCheckInSerializer(serializers.Serializer):
     add_to_queue = serializers.BooleanField(required=False, default=False)
+
+
+class GuestLookupSerializer(serializers.Serializer):
+    booking_token = serializers.CharField(max_length=32)
+    customer_phone = serializers.CharField(max_length=40)
+
+
+class GuestCancelSerializer(serializers.Serializer):
+    booking_token = serializers.CharField(max_length=32)
+    customer_phone = serializers.CharField(max_length=40)
+    reason = serializers.CharField(required=False, allow_blank=True, default="")

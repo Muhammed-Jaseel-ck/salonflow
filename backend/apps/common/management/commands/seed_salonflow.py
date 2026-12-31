@@ -7,8 +7,7 @@ Seeds:
   matching existing frontend showcase services, working hours, and artisans
   (Marcus Hale, Julian Reid, Devon Brooks) with StaffService mappings,
   appointments, live queue entries, attendance records, and P&L expenses.
-- Salon #2 (Approved — Second Tenant): Savile Grooming Lounge (`savile-grooming`)
-- Salon #3 (Pending Approval): The Brass Chair Atelier (`the-brass-chair`)
+- Salon #2 (Pending Approval): The Brass Chair Atelier (`the-brass-chair`)
 """
 
 from datetime import datetime, time, timedelta, timezone as dt_timezone
@@ -456,93 +455,7 @@ class Command(BaseCommand):
                 },
             )
 
-        # 3. Salon #2 — Approved Second Tenant (Multi-Tenant Isolation)
-        savile_owner = _upsert_user(
-            email="owner@savile.demo",
-            password="SavileOwner#2026",
-            name="Rohan Kapoor",
-            phone="+91-98300-66001",
-            role=User.Role.SALON_OWNER,
-        )
-        savile_staff_user = _upsert_user(
-            email="aarav@savile.demo",
-            password="StaffPass#2026",
-            name="Aarav Mehta",
-            phone="+91-98300-66002",
-            role=User.Role.STAFF,
-        )
-
-        savile_salon, _ = Salon.objects.update_or_create(
-            slug="savile-grooming",
-            defaults={
-                "owner": savile_owner,
-                "name": "Savile Grooming Lounge",
-                "tagline": "Bespoke tailoring for hair & beard.",
-                "description": "Independent luxury men's salon for executive cuts and grooming.",
-                "address": "42 Pali Hill Road, Bandra West",
-                "city": "Mumbai",
-                "timezone": "Asia/Kolkata",
-                "contact_phone": "+91-22-5550-8821",
-                "contact_email": "concierge@savile.demo",
-                "approval_status": Salon.ApprovalStatus.APPROVED,
-                "is_active": True,
-                "slot_increment_minutes": 15,
-                "buffer_minutes": 5,
-                "cancellation_cutoff_minutes": 60,
-            },
-        )
-        Subscription.objects.update_or_create(
-            salon=savile_salon,
-            defaults={
-                "plan": Subscription.Plan.STARTER,
-                "status": Subscription.Status.ACTIVE,
-                "billing_reference": "SF-SUB-SAVILE-002",
-            },
-        )
-        SalonMembership.objects.update_or_create(
-            user=savile_owner,
-            salon=savile_salon,
-            defaults={"role": SalonMembership.Role.OWNER, "is_active": True},
-        )
-        SalonMembership.objects.update_or_create(
-            user=savile_staff_user,
-            salon=savile_salon,
-            defaults={"role": SalonMembership.Role.STAFF, "is_active": True},
-        )
-        savile_staff, _ = StaffProfile.objects.update_or_create(
-            user=savile_staff_user,
-            salon=savile_salon,
-            defaults={
-                "display_name": "Aarav Mehta",
-                "job_title": "Lead Stylist",
-                "bio": "Executive scissor styling and hot-towel beard design.",
-                "is_active": True,
-                "booking_eligible": True,
-                "commission_rate": Decimal("30.00"),
-            },
-        )
-        savile_srv, _ = Service.objects.update_or_create(
-            salon=savile_salon,
-            name="Executive Scissor Cut",
-            defaults={
-                "category": "cuts",
-                "description": "Precision tailored haircut with scalp wash and finish.",
-                "price": Decimal("450.00"),
-                "duration_minutes": 45,
-                "is_active": True,
-                "sort_order": 1,
-            },
-        )
-        StaffService.objects.get_or_create(staff=savile_staff, service=savile_srv)
-        for wd in range(7):
-            WorkingHours.objects.update_or_create(
-                salon=savile_salon,
-                staff=None,
-                weekday=wd,
-                defaults={"open_time": time(10, 0), "close_time": time(20, 0), "is_closed": False},
-            )
-
-        # 4. Salon #3 — Pending Approval (Super Admin Workflow Demo)
+        # 3. Salon #2 — Pending Approval (Super Admin Workflow Demo)
         brass_owner = _upsert_user(
             email="owner@brasschair.demo",
             password="BrassOwner#2026",
@@ -592,7 +505,5 @@ class Command(BaseCommand):
         self.stdout.write("Salon #1 Staff #2   : devon@urbancuts.demo     / StaffPass#2026")
         self.stdout.write("Customer #1         : arjun@customer.demo      / Customer#2026")
         self.stdout.write("Customer #2         : ryan@customer.demo       / Customer#2026")
-        self.stdout.write("Salon #2 Owner      : owner@savile.demo        / SavileOwner#2026")
-        self.stdout.write("Salon #2 Staff      : aarav@savile.demo        / StaffPass#2026")
-        self.stdout.write("Salon #3 (Pending)  : owner@brasschair.demo    / BrassOwner#2026")
+        self.stdout.write("Salon #2 (Pending)  : owner@brasschair.demo    / BrassOwner#2026")
         self.stdout.write("=" * 68)

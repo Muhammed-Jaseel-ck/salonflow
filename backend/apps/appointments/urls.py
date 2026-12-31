@@ -7,12 +7,16 @@ from apps.appointments.views import (
     AppointmentNoShowView,
     AppointmentRescheduleView,
     AppointmentStartView,
+    GuestAppointmentCancelView,
+    GuestAppointmentLookupView,
     MyAppointmentsListView,
     VerifyBookingTokenView,
 )
 
 urlpatterns = [
     path("", AppointmentCreateView.as_view(), name="appointment-create"),
+    path("guest-lookup/", GuestAppointmentLookupView.as_view(), name="appointment-guest-lookup"),
+    path("guest-cancel/", GuestAppointmentCancelView.as_view(), name="appointment-guest-cancel"),
     path("my/", MyAppointmentsListView.as_view(), name="appointment-my-list"),
     path(
         "verify-token/<str:token>/",

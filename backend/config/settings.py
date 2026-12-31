@@ -102,6 +102,9 @@ if DATABASE_URL:
         )
     }
     DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+    if "postgres" in DATABASES["default"].get("ENGINE", ""):
+        DATABASES["default"].setdefault("OPTIONS", {})["prepare_threshold"] = None
+        DATABASES["default"]["OPTIONS"].setdefault("connect_timeout", 15)
 else:
     DATABASES = {
         "default": {

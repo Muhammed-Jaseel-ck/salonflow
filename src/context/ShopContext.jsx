@@ -239,36 +239,89 @@ export function ShopProvider({ children, config = shopConfig }) {
     return () => window.removeEventListener('salonflow:auth-cleared', handleAuthCleared);
   }, [refreshUser]);
 
-  // Load approved salons directory + active salon bundle (services, staff, summary)
+  // Load active salon bundle (services, staff) fast with instant sessionStorage cache;
+  // fetch slower dailySummary & salons directory lazily in the background so UI never stalls.
   const loadSalonBundle = useCallback(
     async (slugOverride) => {
       const targetSlug = slugOverride || activeSlug || config.slug || 'urban-cuts';
       const reqId = ++bundleReqIdRef.current;
-      setSalonLoading(true);
-      setApiError('');
+      const cacheKey = `salonflow_bundle_v1_${targetSlug}`;
+
+      let servedFromCache = false;
       try {
-        const [salonList, salonDetail, servicesList, staffList, summary] = await Promise.all([
-          api.listSalons().catch(() => []),
+        const rawCache = sessionStorage.getItem(cacheKey);
+        if (rawCache) {
+          const cached = JSON.parse(rawCache);
+          if (cached?.salon && cached?.ts && Date.now() - cached.ts < 5 * 60 * 1000) {
+            setBackendSalon(cached.salon);
+            setBackendServices(Array.isArray(cached.services) ? cached.services : []);
+            setBackendStaff(Array.isArray(cached.staff) ? cached.staff : []);
+            setSalonLoading(false);
+            servedFromCache = true;
+          }
+        }
+      } catch {
+        // ignore sessionStorage errors
+      }
+
+      if (!servedFromCache) {
+        setSalonLoading(true);
+      }
+      setApiError('');
+
+      try {
+        const [salonDetail, servicesList, staffList] = await Promise.all([
           api.getSalon(targetSlug),
           api.listServices({ salon_slug: targetSlug }).catch(() => []),
           api.listStaff({ salon_slug: targetSlug }).catch(() => []),
-          fetchDailySummary(targetSlug).catch(() => null),
         ]);
         // Discard stale responses if user navigated to another tenant mid-flight
         if (reqId !== bundleReqIdRef.current) return;
-        if (Array.isArray(salonList)) setSalons(salonList);
+        const normalizedServices = Array.isArray(servicesList) ? servicesList : [];
+        const normalizedStaff = Array.isArray(staffList) ? staffList : [];
         setBackendSalon(salonDetail);
-        setBackendServices(Array.isArray(servicesList) ? servicesList : []);
-        setBackendStaff(Array.isArray(staffList) ? staffList : []);
-        setDailySummary(summary);
+        setBackendServices(normalizedServices);
+        setBackendStaff(normalizedStaff);
+        try {
+          sessionStorage.setItem(
+            cacheKey,
+            JSON.stringify({
+              salon: salonDetail,
+              services: normalizedServices,
+              staff: normalizedStaff,
+              ts: Date.now(),
+            })
+          );
+        } catch {
+          // ignore storage quota
+        }
       } catch (err) {
         if (reqId !== bundleReqIdRef.current) return;
-        setApiError(err?.detail || 'Could not load live salon catalog.');
+        if (!servedFromCache) {
+          setApiError(err?.detail || 'Could not load live salon catalog.');
+        }
       } finally {
         if (reqId === bundleReqIdRef.current) {
           setSalonLoading(false);
         }
       }
+
+      // Non-blocking background fetches (never hold up booking slots or page render)
+      fetchDailySummary(targetSlug)
+        .then((summary) => {
+          if (reqId === bundleReqIdRef.current && summary) {
+            setDailySummary(summary);
+          }
+        })
+        .catch(() => {});
+
+      api.listSalons()
+        .then((salonList) => {
+          if (reqId === bundleReqIdRef.current && Array.isArray(salonList)) {
+            setSalons(salonList);
+          }
+        })
+        .catch(() => {});
     },
     [activeSlug, config.slug]
   );

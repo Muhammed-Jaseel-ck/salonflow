@@ -143,12 +143,25 @@ def build_daily_summary(
         ).values_list("staff_id", flat=True)
     )
 
+    # Preload weekday working hours for all active staff in 1 query
+    from apps.scheduling.models import WorkingHours
+
+    wh_rows = list(
+        WorkingHours.objects.filter(
+            salon=salon,
+            weekday=target_date.weekday(),
+        )
+    )
+    default_wh = next((w for w in wh_rows if w.staff_id is None), None)
+    staff_wh_map = {w.staff_id: w for w in wh_rows if w.staff_id is not None}
+
     on_duty_staff_ids: set[int] = set()
     for member in active_staff:
         if member.id in checked_in_ids:
             on_duty_staff_ids.add(member.id)
         elif member.id not in approved_leave_ids:
-            if get_staff_working_window_utc(salon, target_date, staff=member) is not None:
+            wh = staff_wh_map.get(member.id) or default_wh
+            if wh is not None and not wh.is_closed and wh.open_time is not None and wh.close_time is not None:
                 on_duty_staff_ids.add(member.id)
 
     busy_in_appt = set(

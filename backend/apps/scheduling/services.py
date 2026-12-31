@@ -218,13 +218,17 @@ def calculate_availability(
     tz = get_salon_tz(salon)
     day_start_utc, day_end_utc = get_day_utc_bounds(salon, date_obj)
 
+    # Preload candidate staff, leaves, working hours, blocking appointments,
+    # breaks, and in-progress overrun rows in bulk to avoid N+1 round-trips
+    # (critical when app and managed Postgres communicate over WAN).
     if staff is not None:
-        if (
-            staff.salon_id != salon.id
-            or not staff.is_active
-            or not staff.booking_eligible
-            or not StaffService.objects.filter(staff=staff, service=service).exists()
-        ):
+        is_eligible = (
+            staff.salon_id == salon.id
+            and staff.is_active
+            and staff.booking_eligible
+            and StaffService.objects.filter(staff=staff, service=service).exists()
+        )
+        if not is_eligible:
             raise SalonFlowAPIException(
                 detail="Selected staff member cannot perform this service at this salon.",
                 code="invalid_staff_service",
@@ -232,17 +236,112 @@ def calculate_availability(
             )
         candidate_staff = [staff]
     else:
-        eligible_staff_ids = StaffService.objects.filter(service=service).values_list(
-            "staff_id", flat=True
-        )
         candidate_staff = list(
             StaffProfile.objects.filter(
                 salon=salon,
                 is_active=True,
                 booking_eligible=True,
-                id__in=eligible_staff_ids,
-            ).order_by("id")
+                staff_services__service=service,
+            )
+            .distinct()
+            .order_by("id")
         )
+
+    if not candidate_staff:
+        return {
+            "salon_id": salon.id,
+            "salon_slug": salon.slug,
+            "service_id": service.id,
+            "duration_minutes": service.duration_minutes,
+            "date": date_obj.isoformat(),
+            "timezone": salon.timezone,
+            "slots": [],
+            "notes": [],
+        }
+
+    staff_ids = [m.id for m in candidate_staff]
+    buffer_delta = timedelta(minutes=salon.buffer_minutes or 0)
+    min_extension = timedelta(minutes=max(salon.slot_increment_minutes, 10))
+
+    # 1. Approved leaves (1 query)
+    on_leave_ids = set(
+        LeaveRequest.objects.filter(
+            staff_id__in=staff_ids,
+            status=LeaveRequest.Status.APPROVED,
+            start_date__lte=date_obj,
+            end_date__gte=date_obj,
+        ).values_list("staff_id", flat=True)
+    )
+
+    # 2. Effective working hours for weekday (1 query)
+    wh_rows = list(
+        WorkingHours.objects.filter(
+            salon=salon,
+            weekday=date_obj.weekday(),
+        ).filter(Q(staff_id__in=staff_ids) | Q(staff__isnull=True))
+    )
+    default_wh = next((w for w in wh_rows if w.staff_id is None), None)
+    staff_wh_map = {w.staff_id: w for w in wh_rows if w.staff_id is not None}
+
+    # 3. Blocking appointments overlapping day window (1 query)
+    appts_qs = Appointment.objects.filter(
+        salon=salon,
+        staff_id__in=staff_ids,
+        status__in=Appointment.BLOCKING_STATUSES,
+        start_at__lt=day_end_utc,
+        end_at__gt=day_start_utc - buffer_delta,
+    )
+    if exclude_appointment_id:
+        appts_qs = appts_qs.exclude(pk=exclude_appointment_id)
+    blocks_by_staff: dict[int, list[tuple[datetime, datetime]]] = {
+        sid: [] for sid in staff_ids
+    }
+    for appt in appts_qs.only("staff_id", "start_at", "end_at"):
+        blocks_by_staff[appt.staff_id].append((appt.start_at, appt.end_at + buffer_delta))
+
+    # 4. Active ScheduleBreaks (1 query)
+    breaks_qs = (
+        ScheduleBreak.objects.filter(
+            salon=salon,
+            is_active=True,
+            start_at__lt=day_end_utc,
+            end_at__gt=day_start_utc,
+        )
+        .filter(Q(staff_id__in=staff_ids) | Q(staff__isnull=True))
+        .only("staff_id", "start_at", "end_at")
+    )
+    salon_wide_breaks: list[tuple[datetime, datetime]] = []
+    for brk in breaks_qs:
+        if brk.staff_id is None:
+            salon_wide_breaks.append((brk.start_at, brk.end_at))
+        else:
+            blocks_by_staff[brk.staff_id].append((brk.start_at, brk.end_at))
+    if salon_wide_breaks:
+        for sid in staff_ids:
+            blocks_by_staff[sid].extend(salon_wide_breaks)
+
+    # 5. Active in_progress overrun delays (1 query)
+    overrun_qs = Appointment.objects.filter(
+        salon=salon,
+        staff_id__in=staff_ids,
+        status=Appointment.Status.IN_PROGRESS,
+    )
+    if exclude_appointment_id:
+        overrun_qs = overrun_qs.exclude(pk=exclude_appointment_id)
+    delayed_staff_ids: set[int] = set()
+    for appt in overrun_qs.only(
+        "staff_id", "start_at", "end_at", "actual_started_at", "duration_snapshot"
+    ):
+        expected_finish = (
+            appt.actual_started_at + timedelta(minutes=appt.duration_snapshot)
+            if appt.actual_started_at
+            else appt.end_at
+        )
+        if now > appt.end_at or expected_finish > appt.end_at:
+            blocked_until = max(now + min_extension, expected_finish) + buffer_delta
+            if intervals_overlap(appt.start_at, blocked_until, day_start_utc, day_end_utc):
+                blocks_by_staff[appt.staff_id].append((appt.start_at, blocked_until))
+                delayed_staff_ids.add(appt.staff_id)
 
     duration_delta = timedelta(minutes=service.duration_minutes)
     step_delta = timedelta(minutes=salon.slot_increment_minutes)
@@ -252,30 +351,24 @@ def calculate_availability(
     delay_noted = False
 
     for member in candidate_staff:
-        # 1. Approved leave excludes staff from availability for date_obj
-        if is_staff_on_approved_leave(member, date_obj):
+        if member.id in on_leave_ids:
             continue
 
-        # 2. Resolve effective working hours in salon.timezone
-        window = get_staff_working_window_utc(salon, date_obj, staff=member)
-        if window is None:
+        wh = staff_wh_map.get(member.id) or default_wh
+        if wh is None or wh.is_closed or wh.open_time is None or wh.close_time is None:
             continue
-        open_utc, close_utc = window
-
-        # 3. Collect blocking intervals (appointments + buffer + breaks + overruns)
-        blocking_intervals, has_delay = get_staff_blocking_intervals(
-            salon=salon,
-            staff=member,
-            day_start_utc=day_start_utc,
-            day_end_utc=day_end_utc,
-            now_utc=now,
-            exclude_appointment_id=exclude_appointment_id,
+        open_utc = datetime.combine(date_obj, wh.open_time, tzinfo=tz).astimezone(
+            dt_timezone.utc
         )
-        if has_delay and not delay_noted:
+        close_utc = datetime.combine(date_obj, wh.close_time, tzinfo=tz).astimezone(
+            dt_timezone.utc
+        )
+
+        blocking_intervals = blocks_by_staff[member.id]
+        if member.id in delayed_staff_ids and not delay_noted:
             notes.append(DELAY_PUBLIC_NOTE)
             delay_noted = True
 
-        # 4. Generate candidate slots stepping by slot_increment_minutes
         candidate_start = open_utc
         while candidate_start + duration_delta <= close_utc:
             if candidate_start >= now:

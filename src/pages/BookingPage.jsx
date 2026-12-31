@@ -104,17 +104,29 @@ export default function BookingPage() {
     }
   }, [activeServices, searchParams, location.state, shop.slug, selectedServiceId, salonLoading]);
 
-  // Apply ?barber= & ?date= URL params once
+  // Apply ?barber= & ?date= URL params once backend numeric IDs are ready
   useEffect(() => {
     const paramBarber = searchParams.get('barber');
-    if (paramBarber && bookableBarbers.some((b) => String(b.id) === String(paramBarber))) {
-      setBarberId(paramBarber);
+    if (paramBarber && bookableBarbers.length > 0) {
+      const matched = bookableBarbers.find(
+        (b) =>
+          String(b.id) === String(paramBarber) ||
+          b.name.toLowerCase().replace(/\s+/g, '-') === String(paramBarber).toLowerCase()
+      );
+      if (matched && Number.isInteger(Number(matched.id)) && Number(matched.id) > 0) {
+        setBarberId(String(matched.id));
+      } else if (
+        barberId !== 'any' &&
+        !bookableBarbers.some((b) => String(b.id) === String(barberId) && Number.isInteger(Number(b.id)))
+      ) {
+        setBarberId('any');
+      }
     }
     const paramDate = searchParams.get('date');
     if (paramDate && upcomingDates.some((d) => d.iso === paramDate)) {
       setSelectedDate(paramDate);
     }
-  }, [searchParams, bookableBarbers, upcomingDates]);
+  }, [searchParams, bookableBarbers, upcomingDates, barberId]);
 
   const chosenService = useMemo(
     () => activeServices.find((s) => String(s.id) === String(selectedServiceId)) || null,
@@ -133,6 +145,12 @@ export default function BookingPage() {
   const hasBackendService =
     chosenService && Number.isInteger(Number(chosenService.id)) && Number(chosenService.id) > 0;
 
+  const hasValidNumericStaff =
+    barberId !== 'any' &&
+    Number.isInteger(Number(barberId)) &&
+    Number(barberId) > 0 &&
+    bookableBarbers.some((b) => String(b.id) === String(barberId));
+
   const loadAvailability = useCallback(async () => {
     if (!hasBackendSalon || !hasBackendService || !selectedDate) return;
     setLoadingSlots(true);
@@ -141,7 +159,7 @@ export default function BookingPage() {
       const data = await fetchLiveAvailability({
         salonId: shop.id,
         serviceId: chosenService.id,
-        staffId: barberId === 'any' ? undefined : barberId,
+        staffId: hasValidNumericStaff ? Number(barberId) : undefined,
         date: selectedDate,
       });
       const rawSlots = Array.isArray(data?.slots) ? data.slots : [];
@@ -173,7 +191,7 @@ export default function BookingPage() {
     } finally {
       setLoadingSlots(false);
     }
-  }, [hasBackendSalon, hasBackendService, shop.id, chosenService, barberId, selectedDate, searchParams]);
+  }, [hasBackendSalon, hasBackendService, hasValidNumericStaff, shop.id, chosenService, barberId, selectedDate, searchParams]);
 
   useEffect(() => {
     loadAvailability();
@@ -237,7 +255,7 @@ export default function BookingPage() {
       const booking = await api.createAppointment({
         salon_id: Number(shop.id),
         service_id: Number(chosenService.id),
-        staff_id: barberId === 'any' ? null : Number(barberId),
+        staff_id: hasValidNumericStaff ? Number(barberId) : null,
         start_at: selectedSlot.start_at,
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),

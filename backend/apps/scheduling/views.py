@@ -194,7 +194,12 @@ class AvailabilityView(APIView):
             ) from exc
 
         salon = resolve_salon_by_id_or_slug(salon_ref)
-        service = Service.objects.filter(pk=service_id, salon=salon).first()
+        if not str(service_id).isdigit():
+            raise SalonFlowAPIException(
+                detail="Service not found for this salon.",
+                code="invalid_service",
+            )
+        service = Service.objects.filter(pk=int(service_id), salon=salon).first()
         if service is None:
             raise SalonFlowAPIException(
                 detail="Service not found for this salon.",
@@ -203,7 +208,12 @@ class AvailabilityView(APIView):
 
         staff = None
         if staff_id and str(staff_id).lower() not in ("any", "null", "none"):
-            staff = StaffProfile.objects.filter(pk=staff_id, salon=salon).first()
+            if not str(staff_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Staff member not found for this salon.",
+                    code="invalid_staff",
+                )
+            staff = StaffProfile.objects.filter(pk=int(staff_id), salon=salon).first()
             if staff is None:
                 raise SalonFlowAPIException(
                     detail="Staff member not found for this salon.",

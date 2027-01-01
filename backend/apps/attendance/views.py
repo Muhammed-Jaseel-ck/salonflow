@@ -83,7 +83,12 @@ class MyAttendanceListView(APIView):
         )
         salon_id = request.query_params.get("salon_id")
         if salon_id:
-            qs = qs.filter(salon_id=salon_id)
+            if not str(salon_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Invalid salon_id parameter.",
+                    code="invalid_salon",
+                )
+            qs = qs.filter(salon_id=int(salon_id))
         records = list(qs[:100])
         open_session = next((r for r in records if r.check_out_at is None), None)
         return Response(

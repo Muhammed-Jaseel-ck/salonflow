@@ -206,6 +206,7 @@ class ServiceStaffMappingView(APIView):
     def post(self, request, pk):
         service, staff = self._get_service_and_staff(request, pk)
         mapping, created = StaffService.objects.get_or_create(staff=staff, service=service)
+        bump_public_cache()
         return Response(
             {
                 "id": mapping.id,
@@ -219,4 +220,5 @@ class ServiceStaffMappingView(APIView):
     def delete(self, request, pk):
         service, staff = self._get_service_and_staff(request, pk)
         StaffService.objects.filter(staff=staff, service=service).delete()
+        bump_public_cache()
         return Response(status=status.HTTP_204_NO_CONTENT)

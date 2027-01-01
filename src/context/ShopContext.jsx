@@ -86,7 +86,7 @@ function normalizeBackendStaff(member, fallbackBarbers) {
   const lowerName = String(member.display_name || '').toLowerCase();
   const match = fallbackBarbers.find((b) => {
     const first = b.name.split(' ')[0].toLowerCase();
-    if (lowerAvatar && (lowerAvatar.includes(first) || lowerAvatar.includes('julian') && first === 'daniel')) {
+    if (lowerAvatar && lowerAvatar.includes(first)) {
       return true;
     }
     return b.name.toLowerCase() === lowerName || first === lowerName.split(' ')[0];
@@ -270,30 +270,38 @@ export function ShopProvider({ children, config = shopConfig }) {
       setApiError('');
 
       try {
-        const [salonDetail, servicesList, staffList] = await Promise.all([
+        const [salonDetail, servicesRes, staffRes] = await Promise.allSettled([
           api.getSalon(targetSlug),
-          api.listServices({ salon_slug: targetSlug }).catch(() => []),
-          api.listStaff({ salon_slug: targetSlug }).catch(() => []),
+          api.listServices({ salon_slug: targetSlug }),
+          api.listStaff({ salon_slug: targetSlug }),
         ]);
         // Discard stale responses if user navigated to another tenant mid-flight
         if (reqId !== bundleReqIdRef.current) return;
-        const normalizedServices = Array.isArray(servicesList) ? servicesList : [];
-        const normalizedStaff = Array.isArray(staffList) ? staffList : [];
-        setBackendSalon(salonDetail);
-        setBackendServices(normalizedServices);
-        setBackendStaff(normalizedStaff);
-        try {
-          sessionStorage.setItem(
-            cacheKey,
-            JSON.stringify({
-              salon: salonDetail,
-              services: normalizedServices,
-              staff: normalizedStaff,
-              ts: Date.now(),
-            })
-          );
-        } catch {
-          // ignore storage quota
+        if (salonDetail.status !== 'fulfilled') {
+          throw salonDetail.reason;
+        }
+        const nextSalon = salonDetail.value;
+        const hasServices = servicesRes.status === 'fulfilled' && Array.isArray(servicesRes.value);
+        const hasStaff = staffRes.status === 'fulfilled' && Array.isArray(staffRes.value);
+
+        setBackendSalon(nextSalon);
+        if (hasServices) setBackendServices(servicesRes.value);
+        if (hasStaff) setBackendStaff(staffRes.value);
+
+        if (hasServices && hasStaff) {
+          try {
+            sessionStorage.setItem(
+              cacheKey,
+              JSON.stringify({
+                salon: nextSalon,
+                services: servicesRes.value,
+                staff: staffRes.value,
+                ts: Date.now(),
+              })
+            );
+          } catch {
+            // ignore storage quota
+          }
         }
       } catch (err) {
         if (reqId !== bundleReqIdRef.current) return;

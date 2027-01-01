@@ -52,7 +52,13 @@ export default function StaffAttendanceCheckInPage() {
         ).toLocaleTimeString()}.`,
       });
     } catch (err) {
-      setError(err?.detail || 'Attendance check-in failed.');
+      if (err?.code === 'staff_profile_required' || err?.status === 403) {
+        setError(
+          'Your signed-in account does not have an active staff profile at this salon. Sign in with a staff account to clock in.'
+        );
+      } else {
+        setError(err?.detail || 'Attendance check-in failed.');
+      }
     } finally {
       setBusy(false);
     }
@@ -145,11 +151,21 @@ export default function StaffAttendanceCheckInPage() {
         </div>
 
         <Link
-          to="/staff"
+          to={
+            user.role === 'super_admin'
+              ? '/admin'
+              : user.role === 'salon_owner'
+              ? '/owner/dashboard'
+              : '/staff'
+          }
           className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-forest hover:text-charcoal"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Open Staff Portal
+          {user.role === 'super_admin'
+            ? 'Back to Admin'
+            : user.role === 'salon_owner'
+            ? 'Back to Owner Dashboard'
+            : 'Open Staff Portal'}
         </Link>
       </div>
     </div>

@@ -955,3 +955,51 @@ def test_guest_booking_lookup_and_cancel_without_auth():
         format="json",
     )
     assert r_rebook.status_code == 201
+
+
+# ---------------------------------------------------------------------------
+# 12. REGRESSION: NON-NUMERIC ID GUARDS (400 NOT 500) & BATCHED QUEUE SNAPSHOT
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_non_numeric_query_params_return_400_and_batched_queue_wait():
+    tenant = create_tenant_fixture("reg")
+    admin_user = User.objects.create_superuser(
+        email="super-reg@test.demo", password="Password#2026", name="Super Reg"
+    )
+    owner_client = auth_client(tenant["owner"])
+    staff_client = auth_client(tenant["staff_user"])
+    admin_client = auth_client(admin_user)
+
+    # All non-numeric ID params return clean 400 (never 500 ValueError)
+    assert owner_client.get(f"/api/salons/{tenant['salon'].id}/appointments/?staff_id=not-an-id").status_code == 400
+    assert staff_client.get("/api/attendance/my/?salon_id=abc").status_code == 400
+    assert APIClient().get(f"/api/schedules/working-hours/?salon_id={tenant['salon'].id}&staff_id=abc").status_code == 400
+    assert owner_client.get(f"/api/schedules/breaks/?salon_id={tenant['salon'].id}&staff_id=abc").status_code == 400
+    assert owner_client.delete("/api/schedules/breaks/?id=abc").status_code == 400
+    assert admin_client.patch("/api/admin/subscriptions/", {"id": "abc"}, format="json").status_code == 400
+
+    # Batched queue snapshot computes accurate cumulative wait per waiting entry
+    d = timezone.now().astimezone(IST).date()
+    QueueEntry.objects.create(
+        salon=tenant["salon"],
+        customer_name="Guest One",
+        service=tenant["service"],  # 40 min
+        queue_date=d,
+        queue_number=1,
+        status=QueueEntry.Status.WAITING,
+    )
+    QueueEntry.objects.create(
+        salon=tenant["salon"],
+        customer_name="Guest Two",
+        service=tenant["service"],  # 40 min
+        queue_date=d,
+        queue_number=2,
+        status=QueueEntry.Status.WAITING,
+    )
+    resp = APIClient().get(f"/api/queue/{tenant['salon'].id}/")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["waiting_count"] == 2
+    assert data["entries"][0]["estimated_wait_minutes"] == 0
+    assert data["entries"][1]["estimated_wait_minutes"] == 40
+    assert data["estimated_wait_minutes"] == 80

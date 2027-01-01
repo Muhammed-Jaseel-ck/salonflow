@@ -171,7 +171,12 @@ class SalonAppointmentsListView(APIView):
 
         staff_id = request.query_params.get("staff_id")
         if staff_id:
-            qs = qs.filter(staff_id=staff_id)
+            if not str(staff_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Invalid staff_id parameter.",
+                    code="invalid_staff",
+                )
+            qs = qs.filter(staff_id=int(staff_id))
 
         mine = request.query_params.get("mine", "").lower() in ("1", "true", "yes")
         if mine:

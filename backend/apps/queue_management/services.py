@@ -18,7 +18,8 @@ from apps.notifications.models import Notification
 from apps.notifications.services import dispatch_notification
 from apps.queue_management.models import QueueEntry
 from apps.salons.models import Salon
-from apps.scheduling.services import get_salon_local_date, get_staff_working_window_utc
+from apps.scheduling.models import WorkingHours
+from apps.scheduling.services import get_salon_local_date
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ DEFAULT_SERVICE_DURATION = 20
 
 def count_on_duty_staff(salon: Salon, date_obj: date) -> int:
     active_staff = list(
-        StaffProfile.objects.filter(salon=salon, is_active=True)
+        StaffProfile.objects.filter(salon=salon, is_active=True).only("id")
     )
     if not active_staff:
         return 0
@@ -48,6 +49,15 @@ def count_on_duty_staff(salon: Salon, date_obj: date) -> int:
             check_out_at__isnull=True,
         ).values_list("staff_id", flat=True)
     )
+    # Preload weekday working hours in 1 query (avoids N+1 loop over staff)
+    wh_rows = list(
+        WorkingHours.objects.filter(
+            salon=salon,
+            weekday=date_obj.weekday(),
+        ).only("staff_id", "is_closed", "open_time", "close_time")
+    )
+    default_wh = next((w for w in wh_rows if w.staff_id is None), None)
+    staff_wh_map = {w.staff_id: w for w in wh_rows if w.staff_id is not None}
 
     on_duty = 0
     for member in active_staff:
@@ -56,9 +66,29 @@ def count_on_duty_staff(salon: Salon, date_obj: date) -> int:
             continue
         if member.id in approved_leave_ids:
             continue
-        if get_staff_working_window_utc(salon, date_obj, staff=member) is not None:
+        wh = staff_wh_map.get(member.id) or default_wh
+        if (
+            wh is not None
+            and not wh.is_closed
+            and wh.open_time is not None
+            and wh.close_time is not None
+        ):
             on_duty += 1
     return on_duty
+
+
+def _compute_serving_remaining_minutes(serving_entries, now: datetime) -> float:
+    total_minutes = 0.0
+    for entry in serving_entries:
+        dur = float(entry.service.duration_minutes if entry.service_id else DEFAULT_SERVICE_DURATION)
+        started = entry.started_at or entry.joined_at
+        elapsed = max(0.0, (now - started).total_seconds() / 60.0)
+        if elapsed > dur:
+            remaining = dur / 2.0
+        else:
+            remaining = max(dur - elapsed, 1.0)
+        total_minutes += remaining
+    return total_minutes
 
 
 def estimate_queue_wait(
@@ -67,6 +97,9 @@ def estimate_queue_wait(
     *,
     up_to_queue_number: int | None = None,
     now_utc: datetime | None = None,
+    serving_entries=None,
+    waiting_entries=None,
+    active_staff_count: int | None = None,
 ) -> dict:
     """
     Deterministic wait estimator:
@@ -78,37 +111,40 @@ def estimate_queue_wait(
     now = now_utc or timezone.now()
     q_date = queue_date or get_salon_local_date(salon, now)
 
-    serving_entries = QueueEntry.objects.filter(
-        salon=salon,
-        queue_date=q_date,
-        status=QueueEntry.Status.SERVING,
-    ).select_related("service")
+    if serving_entries is None:
+        serving_entries = QueueEntry.objects.filter(
+            salon=salon,
+            queue_date=q_date,
+            status=QueueEntry.Status.SERVING,
+        ).select_related("service")
 
-    waiting_qs = QueueEntry.objects.filter(
-        salon=salon,
-        queue_date=q_date,
-        status__in=[QueueEntry.Status.WAITING, QueueEntry.Status.CALLED],
-    ).select_related("service")
-    if up_to_queue_number is not None:
-        waiting_qs = waiting_qs.filter(queue_number__lt=up_to_queue_number)
+    if waiting_entries is None:
+        waiting_qs = QueueEntry.objects.filter(
+            salon=salon,
+            queue_date=q_date,
+            status__in=[QueueEntry.Status.WAITING, QueueEntry.Status.CALLED],
+        ).select_related("service")
+        if up_to_queue_number is not None:
+            waiting_qs = waiting_qs.filter(queue_number__lt=up_to_queue_number)
+        waiting_list = waiting_qs
+    else:
+        waiting_list = (
+            [e for e in waiting_entries if e.queue_number < up_to_queue_number]
+            if up_to_queue_number is not None
+            else waiting_entries
+        )
 
-    total_minutes = 0.0
-    for entry in serving_entries:
-        dur = float(entry.service.duration_minutes if entry.service_id else DEFAULT_SERVICE_DURATION)
-        started = entry.started_at or entry.joined_at
-        elapsed = max(0.0, (now - started).total_seconds() / 60.0)
-        if elapsed > dur:
-            remaining = dur / 2.0
-        else:
-            remaining = max(dur - elapsed, 1.0)
-        total_minutes += remaining
-
-    for entry in waiting_qs:
+    total_minutes = _compute_serving_remaining_minutes(serving_entries, now)
+    for entry in waiting_list:
         dur = float(entry.service.duration_minutes if entry.service_id else DEFAULT_SERVICE_DURATION)
         total_minutes += dur
 
-    active_staff_count = max(count_on_duty_staff(salon, q_date), 1)
-    estimated = int(round(total_minutes / active_staff_count))
+    staff_count = (
+        max(active_staff_count, 1)
+        if active_staff_count is not None
+        else max(count_on_duty_staff(salon, q_date), 1)
+    )
+    estimated = int(round(total_minutes / staff_count))
 
     return {
         "estimated_wait_minutes": estimated,
@@ -166,18 +202,21 @@ def build_queue_snapshot(
         .order_by("queue_number")
     )
 
-    overall_wait = estimate_queue_wait(salon, q_date, now_utc=now)
-    waiting_count = sum(
-        1 for e in entries if e.status in (QueueEntry.Status.WAITING, QueueEntry.Status.CALLED)
-    )
-    serving_count = sum(1 for e in entries if e.status == QueueEntry.Status.SERVING)
+    serving_entries = [e for e in entries if e.status == QueueEntry.Status.SERVING]
+    waiting_entries = [
+        e for e in entries if e.status in (QueueEntry.Status.WAITING, QueueEntry.Status.CALLED)
+    ]
+    active_staff_count = max(count_on_duty_staff(salon, q_date), 1)
+    serving_remaining = _compute_serving_remaining_minutes(serving_entries, now)
 
+    cumulative_wait_ahead = 0.0
     serialized_entries = []
     for entry in entries:
         if entry.status in (QueueEntry.Status.WAITING, QueueEntry.Status.CALLED):
-            entry_wait = estimate_queue_wait(
-                salon, q_date, up_to_queue_number=entry.queue_number, now_utc=now
-            )["estimated_wait_minutes"]
+            entry_wait = int(round((serving_remaining + cumulative_wait_ahead) / active_staff_count))
+            cumulative_wait_ahead += float(
+                entry.service.duration_minutes if entry.service_id else DEFAULT_SERVICE_DURATION
+            )
         else:
             entry_wait = 0
         serialized_entries.append(
@@ -188,14 +227,18 @@ def build_queue_snapshot(
             )
         )
 
+    overall_estimated_wait = int(
+        round((serving_remaining + cumulative_wait_ahead) / active_staff_count)
+    )
+
     return {
         "salon_id": salon.id,
         "salon_slug": salon.slug,
         "queue_date": q_date.isoformat(),
         "timezone": salon.timezone,
-        "waiting_count": waiting_count,
-        "serving_count": serving_count,
-        "estimated_wait_minutes": overall_wait["estimated_wait_minutes"],
+        "waiting_count": len(waiting_entries),
+        "serving_count": len(serving_entries),
+        "estimated_wait_minutes": overall_estimated_wait,
         "is_estimate": True,
         "estimation_method": ESTIMATION_METHOD,
         "entries": serialized_entries,

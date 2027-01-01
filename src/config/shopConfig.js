@@ -262,9 +262,9 @@ export const shopConfig = {
       bio: 'Trained in traditional scissor-over-comb craft before opening Urban Cuts. Known for composed, long-lasting tapers and razor detail.',
     },
     {
-      id: 'daniel-reid',
-      name: 'Daniel Reid',
-      initials: 'DR',
+      id: 'julian-reid',
+      name: 'Julian Reid',
+      initials: 'JR',
       role: 'Senior Barber & Stylist',
       experience: '8 years experience',
       specialty: 'Skin Fades & Hair Styling',
@@ -359,13 +359,6 @@ export const shopConfig = {
         'Booking takes thirty seconds online, no waiting around past your slot, and adding the eucalyptus head massage after a long workday is unbeatable.',
     },
   ],
-
-  ownerDemo: {
-    ownerName: 'Marcus Hale',
-    role: 'Shop Owner',
-    email: 'owner@urbancuts.demo',
-    password: 'urban2026',
-  },
 
   initialAppointments: [],
 };

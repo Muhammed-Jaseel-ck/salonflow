@@ -20,10 +20,22 @@ class AdminSubscriptionListView(APIView):
         sub_id = pk or request.data.get("id")
         salon_id = request.data.get("salon_id")
         if sub_id:
-            sub = get_object_or_404(Subscription.objects.select_related("salon"), pk=sub_id)
-        elif salon_id:
+            if not str(sub_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Invalid subscription id.",
+                    code="invalid_id",
+                )
             sub = get_object_or_404(
-                Subscription.objects.select_related("salon"), salon_id=salon_id
+                Subscription.objects.select_related("salon"), pk=int(sub_id)
+            )
+        elif salon_id:
+            if not str(salon_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Invalid salon_id.",
+                    code="invalid_id",
+                )
+            sub = get_object_or_404(
+                Subscription.objects.select_related("salon"), salon_id=int(salon_id)
             )
         else:
             raise SalonFlowAPIException(

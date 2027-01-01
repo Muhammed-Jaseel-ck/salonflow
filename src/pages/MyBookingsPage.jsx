@@ -9,6 +9,7 @@ import {
   Loader2,
   CheckCircle2,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 import SectionHeading from '../components/common/SectionHeading';
 import Button from '../components/common/Button';
@@ -41,13 +42,41 @@ export default function MyBookingsPage() {
   const [lookedUpBooking, setLookedUpBooking] = useState(null);
 
   const [expandedQrId, setExpandedQrId] = useState(null);
+  const [refreshingToken, setRefreshingToken] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelPhone, setCancelPhone] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  const handleRefreshBooking = async (appt) => {
+    const phone = appt.customer_phone || lookupPhone.trim();
+    if (!appt?.booking_token || !phone) {
+      setError('Enter your token and phone number above to refresh status.');
+      return;
+    }
+    setRefreshingToken(appt.booking_token);
+    setError('');
+    setFeedback('');
+    try {
+      const fresh = await api.guestLookupAppointment({
+        booking_token: appt.booking_token,
+        customer_phone: phone,
+      });
+      saveGuestBooking(fresh);
+      if (lookedUpBooking?.booking_token === fresh.booking_token) {
+        setLookedUpBooking(fresh);
+      }
+      setFeedback(`Updated status for ${fresh.booking_token}: ${String(fresh.status).replace('_', ' ')}.`);
+    } catch (err) {
+      setError(err?.detail || 'Could not refresh booking status.');
+    } finally {
+      setRefreshingToken('');
+    }
+  };
 
   const handleLookup = async (e) => {
     e.preventDefault();
@@ -80,10 +109,11 @@ export default function MyBookingsPage() {
     if (!cancelTarget) return;
     const phoneToVerify = cancelPhone.trim() || cancelTarget.customer_phone || lookupPhone.trim();
     if (phoneToVerify.replace(/\D/g, '').length < 7) {
-      setError('Please enter the phone number used when booking.');
+      setCancelError('Please enter the phone number used when booking.');
       return;
     }
     setActionLoading(true);
+    setCancelError('');
     setError('');
     setFeedback('');
     try {
@@ -100,8 +130,9 @@ export default function MyBookingsPage() {
       setCancelTarget(null);
       setCancelReason('');
       setCancelPhone('');
+      setCancelError('');
     } catch (err) {
-      setError(err?.detail || 'Could not cancel booking.');
+      setCancelError(err?.detail || 'Could not cancel booking.');
     } finally {
       setActionLoading(false);
     }
@@ -276,6 +307,19 @@ export default function MyBookingsPage() {
                         </span>
                         <button
                           type="button"
+                          disabled={refreshingToken === appt.booking_token}
+                          onClick={() => handleRefreshBooking(appt)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-forest/20 bg-white px-3.5 py-2 text-xs font-semibold text-forest hover:bg-ivory disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 text-gold ${
+                              refreshingToken === appt.booking_token ? 'animate-spin' : ''
+                            }`}
+                          />
+                          Refresh
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setExpandedQrId(isQrOpen ? null : appt.booking_token)}
                           className="inline-flex items-center gap-1.5 rounded-full bg-forest px-4 py-2 text-xs font-semibold text-ivory hover:bg-charcoal"
                         >
@@ -289,6 +333,7 @@ export default function MyBookingsPage() {
                               setCancelTarget(appt);
                               setCancelPhone(appt.customer_phone || lookupPhone || '');
                               setCancelReason('');
+                              setCancelError('');
                             }}
                             className="inline-flex items-center gap-1.5 rounded-full border border-charcoal/20 px-3.5 py-2 text-xs font-semibold text-charcoal/75 hover:border-charcoal"
                           >
@@ -352,8 +397,14 @@ export default function MyBookingsPage() {
                 className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm"
               />
             </div>
+            {cancelError && (
+              <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs text-amber-950">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{cancelError}</span>
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="md" onClick={() => setCancelTarget(null)}>
+              <Button variant="outline" size="md" onClick={() => { setCancelTarget(null); setCancelError(''); }}>
                 Keep Booking
               </Button>
               <Button type="submit" variant="primary" size="md" disabled={actionLoading}>

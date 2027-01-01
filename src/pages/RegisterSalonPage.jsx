@@ -60,7 +60,11 @@ export default function RegisterSalonPage() {
       await refreshUser();
       setCreatedSalon(salon);
     } catch (err) {
-      setError(err?.detail || 'Could not register salon.');
+      const fieldMsg =
+        err?.errors && typeof err.errors === 'object'
+          ? Object.values(err.errors).flat().join(' ')
+          : '';
+      setError(fieldMsg || err?.detail || 'Could not register salon.');
     } finally {
       setSubmitting(false);
     }
@@ -167,6 +171,10 @@ export default function RegisterSalonPage() {
                   <div>
                     <label className="block text-[11px] font-semibold uppercase tracking-wider text-forest/80 mb-1">Contact Phone</label>
                     <input type="tel" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-forest/80 mb-1">Contact Email (Optional)</label>
+                    <input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="hello@yoursalon.com" className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm" />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-semibold uppercase tracking-wider text-forest/80 mb-1">Street Address</label>

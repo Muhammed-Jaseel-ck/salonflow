@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   LogOut,
@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   Play,
   CalendarOff,
-  Users,
+  Radio,
   RefreshCw,
   AlertCircle,
   Loader2,
@@ -18,24 +18,30 @@ import ShopLogo from '../components/common/ShopLogo';
 import Button from '../components/common/Button';
 import { useShop, formatReadableDate, getTodayISO } from '../context/ShopContext';
 import { api } from '../services/apiClient';
+import { createQueueSocket } from '../services/queueSocket';
 import { format24hTo12h } from '../services/availabilityService';
 
 export default function StaffPortalPage() {
   const { shop, user, staffMembership, ownerMembership, logout, formatMoney } = useShop();
   const navigate = useNavigate();
 
-  const salonId = staffMembership?.salon_id || ownerMembership?.salon_id || shop.id;
+  const salonId =
+    staffMembership?.salon_id ||
+    ownerMembership?.salon_id ||
+    (Number.isInteger(Number(shop.id)) ? Number(shop.id) : null);
   const salonName = staffMembership?.salon_name || ownerMembership?.salon_name || shop.name;
 
   const [tab, setTab] = useState('appointments');
   const [appointments, setAppointments] = useState([]);
   const [queueData, setQueueData] = useState(null);
+  const [wsStatus, setWsStatus] = useState('connecting');
   const [attendance, setAttendance] = useState({ open_session: null, records: [] });
   const [leaves, setLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const [loadWarning, setLoadWarning] = useState('');
 
   // Leave form
   const todayISO = getTodayISO();
@@ -47,17 +53,33 @@ export default function StaffPortalPage() {
     if (!salonId) return;
     setLoading(true);
     setError('');
+    setLoadWarning('');
     try {
-      const [appts, q, att, lv] = await Promise.all([
-        api.listSalonAppointments(salonId, { mine: 'true' }).catch(() => []),
-        api.getQueue(salonId).catch(() => null),
-        api.getMyAttendance({ salon_id: salonId }).catch(() => ({ open_session: null, records: [] })),
-        api.listLeaves({ salon_id: salonId }).catch(() => []),
+      const settled = await Promise.allSettled([
+        api.listSalonAppointments(salonId, { mine: 'true' }),
+        api.getQueue(salonId),
+        api.getMyAttendance({ salon_id: salonId }),
+        api.listLeaves({ salon_id: salonId }),
       ]);
+      const labels = ['Appointments', 'Queue', 'Attendance', 'Leaves'];
+      const failed = [];
+      const pick = (idx, fallback) => {
+        const res = settled[idx];
+        if (res.status === 'fulfilled') return res.value;
+        failed.push(labels[idx]);
+        return fallback;
+      };
+      const appts = pick(0, []);
+      const q = pick(1, null);
+      const att = pick(2, { open_session: null, records: [] });
+      const lv = pick(3, []);
       setAppointments(Array.isArray(appts) ? appts : []);
       setQueueData(q);
       setAttendance(att || { open_session: null, records: [] });
       setLeaves(Array.isArray(lv) ? lv : []);
+      if (failed.length > 0) {
+        setLoadWarning(`Could not refresh: ${failed.join(', ')}. Tap Refresh to retry.`);
+      }
     } catch (err) {
       setError(err?.detail || 'Failed to load staff workspace.');
     } finally {
@@ -69,6 +91,32 @@ export default function StaffPortalPage() {
     loadAll();
   }, [loadAll]);
 
+  // Connect live Django Channels WebSocket for queue updates
+  const loadQueueOnly = useCallback(async () => {
+    if (!salonId) return;
+    try {
+      const q = await api.getQueue(salonId);
+      if (q) setQueueData(q);
+    } catch {
+      // keep existing snapshot
+    }
+  }, [salonId]);
+
+  const wsRef = useRef(null);
+  useEffect(() => {
+    if (!salonId) return;
+    wsRef.current = createQueueSocket({
+      salonId,
+      onSnapshot: (snapshot) => setQueueData(snapshot),
+      onStatusChange: (status) => setWsStatus(status),
+      onResyncRequired: () => loadQueueOnly(),
+    });
+    return () => {
+      wsRef.current?.close();
+      wsRef.current = null;
+    };
+  }, [salonId, loadQueueOnly]);
+
   const runAction = async (fn, successMsg) => {
     setBusy(true);
     setError('');
@@ -77,8 +125,10 @@ export default function StaffPortalPage() {
       await fn();
       if (successMsg) setFeedback(successMsg);
       await loadAll();
+      return { ok: true };
     } catch (err) {
       setError(err?.detail || 'Action failed.');
+      return { ok: false };
     } finally {
       setBusy(false);
     }
@@ -87,7 +137,11 @@ export default function StaffPortalPage() {
   const handleLeaveSubmit = async (e) => {
     e.preventDefault();
     if (!leaveReason.trim()) return;
-    await runAction(
+    if (leaveEnd < leaveStart) {
+      setError('End date must be on or after start date.');
+      return;
+    }
+    const res = await runAction(
       () =>
         api.createLeave({
           salon_id: salonId,
@@ -97,7 +151,9 @@ export default function StaffPortalPage() {
         }),
       'Leave request submitted for owner review.'
     );
-    setLeaveReason('');
+    if (res.ok) {
+      setLeaveReason('');
+    }
   };
 
   return (
@@ -204,6 +260,12 @@ export default function StaffPortalPage() {
           <div className="flex items-center gap-2 rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs text-amber-950">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+        {loadWarning && !error && (
+          <div className="flex items-center gap-2 rounded-2xl bg-gold/20 border border-gold/50 px-4 py-3 text-xs text-forest">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{loadWarning}</span>
           </div>
         )}
 
@@ -323,6 +385,13 @@ export default function StaffPortalPage() {
                       Estimated wait: ~{queueData?.estimated_wait_minutes || 0} min (live estimate)
                     </p>
                   </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-semibold uppercase ${
+                      wsStatus === 'connected' ? 'bg-emerald-100 text-emerald-900' : 'bg-gold/25 text-forest'
+                    }`}
+                  >
+                    <Radio className="h-3 w-3" /> {wsStatus === 'connected' ? 'Live' : 'Syncing'}
+                  </span>
                 </div>
                 {(queueData?.entries || []).length === 0 ? (
                   <p className="text-sm text-charcoal/60 py-6 text-center">Queue is currently empty.</p>
@@ -391,13 +460,30 @@ export default function StaffPortalPage() {
                       <label className="block text-[10px] font-semibold uppercase tracking-wider text-forest/80 mb-1">
                         Start Date
                       </label>
-                      <input type="date" required value={leaveStart} onChange={(e) => setLeaveStart(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-3 py-2 text-xs" />
+                      <input
+                        type="date"
+                        required
+                        value={leaveStart}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setLeaveStart(next);
+                          if (leaveEnd < next) setLeaveEnd(next);
+                        }}
+                        className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-3 py-2 text-xs"
+                      />
                     </div>
                     <div>
                       <label className="block text-[10px] font-semibold uppercase tracking-wider text-forest/80 mb-1">
                         End Date
                       </label>
-                      <input type="date" required value={leaveEnd} onChange={(e) => setLeaveEnd(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-3 py-2 text-xs" />
+                      <input
+                        type="date"
+                        required
+                        min={leaveStart}
+                        value={leaveEnd}
+                        onChange={(e) => setLeaveEnd(e.target.value)}
+                        className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-3 py-2 text-xs"
+                      />
                     </div>
                   </div>
                   <div>
@@ -435,20 +521,24 @@ export default function StaffPortalPage() {
 
                   <div className="rounded-[24px] bg-white border border-forest/12 p-6 space-y-3">
                     <h2 className="font-editorial text-2xl font-medium text-forest">Recent Attendance</h2>
-                    {(attendance.records || []).slice(0, 8).map((rec) => (
-                      <div key={rec.id} className="rounded-xl bg-ivory/50 border border-forest/10 p-3 flex items-center justify-between text-xs">
-                        <div>
-                          <p className="font-semibold text-forest">{rec.work_date} &middot; {rec.status.toUpperCase()}</p>
-                          <p className="text-charcoal/65 tabular-nums">
-                            In: {new Date(rec.check_in_at).toLocaleTimeString()}
-                            {rec.check_out_at ? ` · Out: ${new Date(rec.check_out_at).toLocaleTimeString()}` : ' · Open'}
-                          </p>
+                    {(attendance.records || []).length === 0 ? (
+                      <p className="text-xs text-charcoal/60">No attendance check-ins recorded yet.</p>
+                    ) : (
+                      (attendance.records || []).slice(0, 8).map((rec) => (
+                        <div key={rec.id} className="rounded-xl bg-ivory/50 border border-forest/10 p-3 flex items-center justify-between text-xs">
+                          <div>
+                            <p className="font-semibold text-forest">{rec.work_date} &middot; {rec.status.toUpperCase()}</p>
+                            <p className="text-charcoal/65 tabular-nums">
+                              In: {new Date(rec.check_in_at).toLocaleTimeString()}
+                              {rec.check_out_at ? ` · Out: ${new Date(rec.check_out_at).toLocaleTimeString()}` : ' · Open'}
+                            </p>
+                          </div>
+                          <span className="text-[10px] uppercase tracking-wider text-forest/70 font-semibold">
+                            {rec.source}
+                          </span>
                         </div>
-                        <span className="text-[10px] uppercase tracking-wider text-forest/70 font-semibold">
-                          {rec.source}
-                        </span>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
               </div>

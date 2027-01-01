@@ -226,6 +226,10 @@ export default function BookingPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (!hasBackendSalon || apiError) {
+      setFormError('Live booking server is currently unreachable. Please retry connection first.');
+      return;
+    }
 
     if (!chosenService) {
       setFormError('Please select a service.');
@@ -861,7 +865,7 @@ export default function BookingPage() {
                   type="submit"
                   variant="gold"
                   size="lg"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !hasBackendSalon || Boolean(apiError)}
                   className="w-full min-h-[50px]"
                 >
                   {isSubmitting ? (

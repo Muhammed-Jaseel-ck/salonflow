@@ -42,7 +42,12 @@ class WorkingHoursView(APIView):
         if staff_id == "none":
             qs = qs.filter(staff__isnull=True)
         elif staff_id:
-            qs = qs.filter(staff_id=staff_id)
+            if not str(staff_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Invalid staff_id parameter.",
+                    code="invalid_staff",
+                )
+            qs = qs.filter(staff_id=int(staff_id))
         return Response(WorkingHoursSerializer(qs, many=True).data)
 
     def _upsert(self, request):
@@ -125,7 +130,12 @@ class ScheduleBreakView(APIView):
         qs = ScheduleBreak.objects.filter(salon=salon, is_active=True).select_related("staff")
         staff_id = request.query_params.get("staff_id")
         if staff_id:
-            qs = qs.filter(staff_id=staff_id)
+            if not str(staff_id).isdigit():
+                raise SalonFlowAPIException(
+                    detail="Invalid staff_id parameter.",
+                    code="invalid_staff",
+                )
+            qs = qs.filter(staff_id=int(staff_id))
         return Response(ScheduleBreakSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -161,7 +171,9 @@ class ScheduleBreakView(APIView):
         break_id = pk or request.query_params.get("id") or request.data.get("id")
         if not break_id:
             raise SalonFlowAPIException(detail="Break id is required.", code="missing_id")
-        brk = get_object_or_404(ScheduleBreak.objects.select_related("salon"), pk=break_id)
+        if not str(break_id).isdigit():
+            raise SalonFlowAPIException(detail="Invalid break id.", code="invalid_id")
+        brk = get_object_or_404(ScheduleBreak.objects.select_related("salon"), pk=int(break_id))
         if not user_is_salon_owner(request.user, brk.salon_id):
             raise PermissionDenied("You do not have permission to delete this break.")
         brk.delete()

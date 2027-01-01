@@ -119,6 +119,8 @@ export default function OwnerDashboardPage() {
   const [attendance, setAttendance] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [loadWarning, setLoadWarning] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -214,17 +216,48 @@ export default function OwnerDashboardPage() {
     if (!salonId) return;
     setLoading(true);
     setError('');
+    setLoadWarning('');
     try {
-      const [appts, q, qr, srvs, stf, att, lv, logs] = await Promise.all([
-        api.listSalonAppointments(salonId).catch(() => []),
-        api.getQueue(salonId).catch(() => ({ entries: [], waiting_count: 0, serving_count: 0, estimated_wait_minutes: 0 })),
-        api.getSalonQr(salonId).catch(() => null),
-        api.listServices({ salon_id: salonId }).catch(() => []),
-        api.listStaff({ salon_id: salonId }).catch(() => []),
-        api.getAttendanceReport(salonId).catch(() => []),
-        api.listLeaves({ salon_id: salonId }).catch(() => []),
-        api.listAuditLogs(salonId).catch(() => []),
+      const settled = await Promise.allSettled([
+        api.listSalonAppointments(salonId),
+        api.getQueue(salonId),
+        api.getSalonQr(salonId),
+        api.listServices({ salon_id: salonId, include_inactive: 'true' }),
+        api.listStaff({ salon_id: salonId }),
+        api.getAttendanceReport(salonId),
+        api.listLeaves({ salon_id: salonId }),
+        api.listAuditLogs(salonId),
+        api.listSalonNotifications(salonId),
       ]);
+      const labels = [
+        'Appointments',
+        'Queue',
+        'QR Codes',
+        'Services',
+        'Staff',
+        'Attendance',
+        'Leaves',
+        'Audit Logs',
+        'Notifications',
+      ];
+      const failed = [];
+      const pick = (idx, fallback) => {
+        const res = settled[idx];
+        if (res.status === 'fulfilled') return res.value;
+        failed.push(labels[idx]);
+        return fallback;
+      };
+
+      const appts = pick(0, []);
+      const q = pick(1, { entries: [], waiting_count: 0, serving_count: 0, estimated_wait_minutes: 0 });
+      const qr = pick(2, null);
+      const srvs = pick(3, []);
+      const stf = pick(4, []);
+      const att = pick(5, []);
+      const lv = pick(6, []);
+      const logs = pick(7, []);
+      const notifs = pick(8, []);
+
       setAppointments(Array.isArray(appts) ? appts : []);
       setQueueData(q || { entries: [], waiting_count: 0, serving_count: 0, estimated_wait_minutes: 0 });
       setQrPayload(qr);
@@ -235,6 +268,10 @@ export default function OwnerDashboardPage() {
       );
       setLeaves(Array.isArray(lv) ? lv : []);
       setAuditLogs(Array.isArray(logs) ? logs : []);
+      setNotifications(Array.isArray(notifs) ? notifs : []);
+      if (failed.length > 0) {
+        setLoadWarning(`Some sections failed to refresh: ${failed.join(', ')}. Tap Refresh to retry.`);
+      }
     } catch (err) {
       setError(err?.detail || 'Failed to load dashboard data.');
     } finally {
@@ -350,8 +387,15 @@ export default function OwnerDashboardPage() {
     }
   }, [walkInOpen, walkInServiceId, walkInDate, loadWalkInSlots]);
 
+  const currencySymbol = currentSalon?.branding?.currencySymbol || shop.currencySymbol;
+  const activeServicesList = useMemo(() => services.filter((s) => s.is_active), [services]);
+
   const handleAddWalkIn = async (e) => {
     e.preventDefault();
+    if (!walkInServiceId) {
+      setWalkInError('Add at least one active service before booking a walk-in.');
+      return;
+    }
     if (!walkInName.trim() || !walkInPhone.trim()) {
       setWalkInError('Customer name and phone are required.');
       return;
@@ -654,6 +698,29 @@ export default function OwnerDashboardPage() {
           <div className="flex items-center gap-2 rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs text-amber-950">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+        {loadWarning && !error && (
+          <div className="flex items-center gap-2 rounded-2xl bg-gold/20 border border-gold/50 px-4 py-3 text-xs text-forest">
+            <AlertCircle className="h-4 w-4 shrink-0 text-forest" />
+            <span>{loadWarning}</span>
+          </div>
+        )}
+        {ownedSalons.length > 1 && (
+          <div className="md:hidden">
+            <label htmlFor="mobile-owner-salon-select" className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-forest/70 mb-1">
+              Active Salon
+            </label>
+            <select
+              id="mobile-owner-salon-select"
+              value={selectedSalonId || ''}
+              onChange={(e) => setSelectedSalonId(Number(e.target.value))}
+              className="w-full rounded-xl border border-forest/20 bg-white px-3.5 py-2.5 text-xs font-semibold text-forest"
+            >
+              {ownedSalons.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
           </div>
         )}
 
@@ -1165,13 +1232,16 @@ export default function OwnerDashboardPage() {
                       </div>
                       <div className="grid grid-cols-2 gap-2.5 text-xs">
                         <div>
-                          <label className="text-[10px] uppercase font-semibold text-forest/70 block mb-1">Price ({shop.currencySymbol})</label>
+                          <label className="text-[10px] uppercase font-semibold text-forest/70 block mb-1">Price ({currencySymbol})</label>
                           <input
+                            key={`${srv.id}-price-${srv.price}`}
                             type="number"
+                            min="0"
+                            step="any"
                             defaultValue={Number(srv.price)}
                             onBlur={(e) => {
                               const next = Number(e.target.value);
-                              if (Number.isFinite(next) && next !== Number(srv.price)) {
+                              if (Number.isFinite(next) && next >= 0 && next !== Number(srv.price)) {
                                 handleServicePatch(srv.id, { price: next });
                               }
                             }}
@@ -1181,7 +1251,9 @@ export default function OwnerDashboardPage() {
                         <div>
                           <label className="text-[10px] uppercase font-semibold text-forest/70 block mb-1">Minutes</label>
                           <input
+                            key={`${srv.id}-dur-${srv.duration_minutes}`}
                             type="number"
+                            min="5"
                             step="5"
                             defaultValue={srv.duration_minutes}
                             onBlur={(e) => {
@@ -1195,13 +1267,25 @@ export default function OwnerDashboardPage() {
                         </div>
                       </div>
                       <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={() => runAction(async () => { await api.deleteService(srv.id); refreshSalonData(); }, `Removed ${srv.name}.`)}
-                          className="inline-flex items-center gap-1 text-[11px] text-charcoal/55 hover:text-forest"
-                        >
-                          <Trash2 className="h-3 w-3" /> Delete
-                        </button>
+                        {srv.is_active ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => runAction(async () => { await api.deleteService(srv.id); refreshSalonData(); }, `Hidden ${srv.name}. You can re-enable it anytime.`)}
+                            className="inline-flex items-center gap-1 text-[11px] text-charcoal/55 hover:text-forest"
+                          >
+                            <Trash2 className="h-3 w-3" /> Hide Service
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleServicePatch(srv.id, { is_active: true })}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-forest hover:text-charcoal"
+                          >
+                            <Check className="h-3 w-3 text-gold" /> Restore Service
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1224,15 +1308,41 @@ export default function OwnerDashboardPage() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {staff.map((m) => (
-                      <div key={m.id} className="rounded-2xl bg-ivory/50 border border-forest/10 p-4 space-y-1">
+                      <div
+                        key={m.id}
+                        className={`rounded-2xl border p-4 space-y-2 ${
+                          m.is_active !== false ? 'bg-ivory/50 border-forest/10' : 'bg-white border-dashed border-charcoal/25 opacity-75'
+                        }`}
+                      >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="font-semibold text-forest">{m.display_name}</p>
-                          <span className="rounded-full bg-white border border-forest/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-forest">
+                          <p className="font-semibold text-forest truncate">{m.display_name}</p>
+                          <span className="rounded-full bg-white border border-forest/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-forest shrink-0">
                             {m.commission_rate ?? 0}% comm.
                           </span>
                         </div>
                         <p className="text-xs text-charcoal/70">{m.job_title}</p>
-                        <p className="text-[11px] text-charcoal/55">{m.email || '—'}</p>
+                        <p className="text-[11px] text-charcoal/55 truncate">{m.email || '—'}</p>
+                        <div className="pt-1 flex items-center justify-between gap-2">
+                          <span className={`text-[10px] font-semibold uppercase ${m.is_active !== false ? 'text-emerald-800' : 'text-charcoal/55'}`}>
+                            {m.is_active !== false ? 'Active' : 'Inactive'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              runAction(
+                                async () => {
+                                  await api.updateStaff(m.id, { is_active: !(m.is_active !== false) });
+                                  refreshSalonData();
+                                },
+                                `${m.display_name} marked ${m.is_active !== false ? 'inactive' : 'active'}.`
+                              )
+                            }
+                            className="rounded-full border border-forest/18 bg-white px-2.5 py-1 text-[10px] font-semibold uppercase text-forest hover:bg-ivory"
+                          >
+                            {m.is_active !== false ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1296,6 +1406,60 @@ export default function OwnerDashboardPage() {
                   </div>
                 </div>
 
+                {/* Notifications Delivery & Retry */}
+                <div className="rounded-[26px] bg-white border border-forest/12 p-5 sm:p-6 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-editorial text-2xl font-medium text-forest">
+                      Notifications ({notifications.length})
+                    </h2>
+                    <span className="text-[10px] uppercase tracking-[0.14em] text-charcoal/55 font-semibold">
+                      {notifications.filter((n) => n.delivery_status === 'failed').length} failed
+                    </span>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="text-xs text-charcoal/60">No notifications sent yet.</p>
+                  ) : (
+                    <div className="divide-y divide-forest/8 text-xs">
+                      {notifications.slice(0, 10).map((n) => (
+                        <div key={n.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-forest uppercase">{String(n.event_type || '').replace(/_/g, ' ')}</span>
+                            <span className="text-charcoal/65 ml-2">
+                              {n.channel?.toUpperCase()} &rarr; {n.recipient_contact}
+                            </span>
+                            {n.error_message && (
+                              <p className="text-[11px] text-amber-800 truncate max-w-md">{n.error_message}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                n.delivery_status === 'sent'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : n.delivery_status === 'failed'
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-ivory text-forest'
+                              }`}
+                            >
+                              {n.delivery_status}
+                            </span>
+                            {n.delivery_status === 'failed' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => runAction(() => api.retryNotification(n.id), 'Notification retry dispatched.')}
+                              >
+                                Retry
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {/* Recent Audit Logs */}
                 <div className="rounded-[26px] bg-white border border-forest/12 p-5 sm:p-6 space-y-3">
                   <h2 className="font-editorial text-2xl font-medium text-forest">Recent Audit Trail</h2>
@@ -1332,11 +1496,17 @@ export default function OwnerDashboardPage() {
             </div>
             <input type="text" required placeholder="Customer name *" value={walkInName} onChange={(e) => setWalkInName(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm" />
             <input type="tel" required placeholder="Phone number *" value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm" />
-            <select value={walkInServiceId} onChange={(e) => setWalkInServiceId(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm">
-              {services.filter((s) => s.is_active).map((s) => (
-                <option key={s.id} value={s.id}>{s.name} — {formatMoney(s.price)} ({s.duration_minutes}m)</option>
-              ))}
-            </select>
+            {activeServicesList.length === 0 ? (
+              <p className="text-xs bg-amber-50 border border-amber-300 rounded-xl px-3.5 py-2.5 text-amber-950">
+                No active services found. Add or restore a service in the Services tab first.
+              </p>
+            ) : (
+              <select value={walkInServiceId} onChange={(e) => setWalkInServiceId(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm">
+                {activeServicesList.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name} — {formatMoney(s.price)} ({s.duration_minutes}m)</option>
+                ))}
+              </select>
+            )}
             <select value={walkInDate} onChange={(e) => setWalkInDate(e.target.value)} className="w-full rounded-xl border border-forest/20 bg-ivory/35 px-4 py-2.5 text-sm">
               {upcomingDates.map((d) => (
                 <option key={d.iso} value={d.iso}>{d.label}</option>
@@ -1362,7 +1532,7 @@ export default function OwnerDashboardPage() {
             {walkInError && <p className="text-xs bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-amber-950">{walkInError}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="md" onClick={() => setWalkInOpen(false)}>Cancel</Button>
-              <Button type="submit" variant="primary" size="md" disabled={busy}>Confirm Walk-In</Button>
+              <Button type="submit" variant="primary" size="md" disabled={busy || activeServicesList.length === 0}>Confirm Walk-In</Button>
             </div>
           </form>
         </div>

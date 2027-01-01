@@ -113,17 +113,28 @@ def build_daily_summary(
         except Exception:  # noqa: BLE001
             available_slots_count = 0
 
-    # Strictly separated live queue counts
-    waiting_customers = QueueEntry.objects.filter(
-        salon=salon,
-        queue_date=target_date,
-        status__in=[QueueEntry.Status.WAITING, QueueEntry.Status.CALLED],
-    ).count()
-    serving_customers = QueueEntry.objects.filter(
-        salon=salon,
-        queue_date=target_date,
-        status=QueueEntry.Status.SERVING,
-    ).count()
+    # Strictly separated live queue entries (1 query reused for counts + wait estimate)
+    today_queue_entries = list(
+        QueueEntry.objects.filter(
+            salon=salon,
+            queue_date=target_date,
+            status__in=[
+                QueueEntry.Status.WAITING,
+                QueueEntry.Status.CALLED,
+                QueueEntry.Status.SERVING,
+            ],
+        ).select_related("service")
+    )
+    waiting_entries = [
+        e
+        for e in today_queue_entries
+        if e.status in (QueueEntry.Status.WAITING, QueueEntry.Status.CALLED)
+    ]
+    serving_entries = [
+        e for e in today_queue_entries if e.status == QueueEntry.Status.SERVING
+    ]
+    waiting_customers = len(waiting_entries)
+    serving_customers = len(serving_entries)
 
     # Barbers on duty vs currently available
     active_staff = list(StaffProfile.objects.filter(salon=salon, is_active=True))
@@ -171,14 +182,11 @@ def build_daily_summary(
             status=Appointment.Status.IN_PROGRESS,
         ).values_list("staff_id", flat=True)
     )
-    busy_in_queue = set(
-        QueueEntry.objects.filter(
-            salon=salon,
-            queue_date=target_date,
-            assigned_staff_id__in=on_duty_staff_ids,
-            status=QueueEntry.Status.SERVING,
-        ).values_list("assigned_staff_id", flat=True)
-    )
+    busy_in_queue = {
+        e.assigned_staff_id
+        for e in serving_entries
+        if e.assigned_staff_id in on_duty_staff_ids
+    }
     salon_wide_break = ScheduleBreak.objects.filter(
         salon=salon,
         staff__isnull=True,
@@ -204,7 +212,14 @@ def build_daily_summary(
     barbers_on_duty = len(on_duty_staff_ids)
     barbers_available = len(on_duty_staff_ids - busy_staff_ids)
 
-    wait = estimate_queue_wait(salon, target_date, now_utc=now)
+    wait = estimate_queue_wait(
+        salon,
+        target_date,
+        now_utc=now,
+        serving_entries=serving_entries,
+        waiting_entries=waiting_entries,
+        active_staff_count=max(barbers_on_duty, 1),
+    )
 
     return {
         "salon_id": salon.id,

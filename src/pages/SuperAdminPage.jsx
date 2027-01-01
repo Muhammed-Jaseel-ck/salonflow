@@ -21,7 +21,7 @@ import { useShop } from '../context/ShopContext';
 import { api } from '../services/apiClient';
 
 export default function SuperAdminPage() {
-  const { shop, user, logout, formatMoney } = useShop();
+  const { user, logout, formatMoney } = useShop();
   const navigate = useNavigate();
 
   const [overview, setOverview] = useState(null);
@@ -30,6 +30,8 @@ export default function SuperAdminPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [rejectTargetId, setRejectTargetId] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
@@ -58,10 +60,13 @@ export default function SuperAdminPage() {
 
   const handleApprove = async (salon) => {
     setBusyId(salon.id);
+    setError('');
     setFeedback('');
     try {
       await api.approveSalon(salon.id);
       setFeedback(`Approved ${salon.name}. It is now live for public bookings.`);
+      setRejectTargetId(null);
+      setRejectReason('');
       await loadAll();
     } catch (err) {
       setError(err?.detail || 'Approval failed.');
@@ -72,10 +77,16 @@ export default function SuperAdminPage() {
 
   const handleReject = async (salon) => {
     setBusyId(salon.id);
+    setError('');
     setFeedback('');
     try {
-      await api.rejectSalon(salon.id, 'Did not meet verification checklist');
+      await api.rejectSalon(
+        salon.id,
+        rejectReason.trim() || 'Did not meet verification checklist'
+      );
       setFeedback(`Rejected ${salon.name}.`);
+      setRejectTargetId(null);
+      setRejectReason('');
       await loadAll();
     } catch (err) {
       setError(err?.detail || 'Rejection failed.');
@@ -86,6 +97,7 @@ export default function SuperAdminPage() {
 
   const handleSubscriptionChange = async (sub, patch) => {
     setBusyId(`sub-${sub.id}`);
+    setError('');
     setFeedback('');
     try {
       await api.updateAdminSubscription(sub.id, patch);
@@ -233,76 +245,131 @@ export default function SuperAdminPage() {
                     Salon Onboarding &amp; Approvals
                   </h2>
                 </div>
-                <div className="inline-flex gap-1.5">
-                  {['all', 'pending', 'approved', 'rejected'].map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStatusFilter(st)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${
-                        statusFilter === st ? 'bg-forest text-ivory' : 'bg-ivory text-charcoal/70'
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ))}
+                <div className="inline-flex flex-wrap gap-1.5">
+                  {['all', 'pending', 'approved', 'rejected'].map((st) => {
+                    const count =
+                      st === 'all'
+                        ? salons.length
+                        : salons.filter((s) => s.approval_status === st).length;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setStatusFilter(st)}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold capitalize inline-flex items-center gap-1.5 ${
+                          statusFilter === st ? 'bg-forest text-ivory' : 'bg-ivory text-charcoal/70'
+                        }`}
+                      >
+                        <span>{st}</span>
+                        <span className={`text-[10px] tabular-nums ${statusFilter === st ? 'text-gold' : 'text-charcoal/50'}`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div className="divide-y divide-forest/8">
-                {visibleSalons.map((s) => (
-                  <div key={s.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-editorial text-2xl font-medium text-forest">{s.name}</h3>
-                        <span className="font-mono text-xs text-charcoal/55">/s/{s.slug}</span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                            s.approval_status === 'approved'
-                              ? 'bg-emerald-100 text-emerald-900'
-                              : s.approval_status === 'pending'
-                              ? 'bg-gold/30 text-forest'
-                              : 'bg-charcoal/15 text-charcoal'
-                          }`}
-                        >
-                          {s.approval_status}
-                        </span>
+                {visibleSalons.length === 0 ? (
+                  <p className="p-8 text-center text-sm text-charcoal/60">No salons match this status filter.</p>
+                ) : (
+                  visibleSalons.map((s) => (
+                    <div key={s.id} className="p-5 space-y-3">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-editorial text-2xl font-medium text-forest">{s.name}</h3>
+                            <span className="font-mono text-xs text-charcoal/55">/s/{s.slug}</span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                s.approval_status === 'approved'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : s.approval_status === 'pending'
+                                  ? 'bg-gold/30 text-forest'
+                                  : 'bg-charcoal/15 text-charcoal'
+                              }`}
+                            >
+                              {s.approval_status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-charcoal/68">
+                            Owner: <strong>{s.owner_name}</strong> &middot; {s.city || 'N/A'} &middot; {s.timezone}
+                            {s.contact_email ? ` · ${s.contact_email}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {s.approval_status === 'approved' && (
+                            <>
+                              <Button to={`/s/${s.slug}`} variant="outline" size="sm">
+                                Storefront
+                              </Button>
+                              <Button to={`/s/${s.slug}/book`} variant="outline" size="sm">
+                                Booking Page
+                              </Button>
+                            </>
+                          )}
+                          {s.approval_status !== 'approved' && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={busyId === s.id}
+                              onClick={() => handleApprove(s)}
+                            >
+                              <Check className="h-3.5 w-3.5 text-gold" />
+                              Approve
+                            </Button>
+                          )}
+                          {s.approval_status !== 'rejected' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={busyId === s.id}
+                              onClick={() => {
+                                setRejectTargetId(rejectTargetId === s.id ? null : s.id);
+                                setRejectReason('');
+                              }}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Reject
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs text-charcoal/68">
-                        Owner: <strong>{s.owner_name}</strong> &middot; {s.city || 'N/A'} &middot; {s.timezone}
-                      </p>
+                      {rejectTargetId === s.id && (
+                        <div className="rounded-xl bg-ivory/65 border border-forest/15 p-3 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                          <input
+                            type="text"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Optional rejection reason (e.g. incomplete business details)"
+                            className="flex-1 rounded-lg border border-forest/20 bg-white px-3 py-1.5 text-xs focus:outline-none focus:border-forest"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={busyId === s.id}
+                              onClick={() => handleReject(s)}
+                            >
+                              Confirm Reject
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setRejectTargetId(null);
+                                setRejectReason('');
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {s.approval_status === 'approved' && (
-                        <Button to={`/s/${s.slug}/book`} variant="outline" size="sm">
-                          Booking Page
-                        </Button>
-                      )}
-                      {s.approval_status !== 'approved' && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={busyId === s.id}
-                          onClick={() => handleApprove(s)}
-                        >
-                          <Check className="h-3.5 w-3.5 text-gold" />
-                          Approve
-                        </Button>
-                      )}
-                      {s.approval_status !== 'rejected' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busyId === s.id}
-                          onClick={() => handleReject(s)}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          Reject
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </section>
 

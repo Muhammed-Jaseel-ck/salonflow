@@ -77,9 +77,38 @@ export default function OwnerProfitLossPage() {
   } = useShop();
   const navigate = useNavigate();
 
-  const salonId = ownerMembership?.salon_id || (Number.isInteger(Number(shop.id)) ? Number(shop.id) : null);
-  const salonName = ownerMembership?.salon_name || shop.name;
+  const [ownedSalons, setOwnedSalons] = useState([]);
+  const [selectedSalonId, setSelectedSalonId] = useState(
+    ownerMembership?.salon_id || (Number.isInteger(Number(shop.id)) ? Number(shop.id) : null)
+  );
   const todayISO = getTodayISO();
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listSalons({ mine: 'true' })
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        setOwnedSalons(list);
+        setSelectedSalonId((prev) => {
+          if (prev && list.some((s) => s.id === prev)) return prev;
+          return list[0]?.id || prev;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const currentSalon = useMemo(
+    () => ownedSalons.find((s) => s.id === selectedSalonId) || null,
+    [ownedSalons, selectedSalonId]
+  );
+
+  const salonId = selectedSalonId || (Number.isInteger(Number(shop.id)) ? Number(shop.id) : null);
+  const salonName = currentSalon?.name || ownerMembership?.salon_name || shop.name;
+  const salonSlug = currentSalon?.slug || shop.slug;
 
   const [period, setPeriod] = useState('month');
   const [report, setReport] = useState(null);
@@ -87,6 +116,7 @@ export default function OwnerProfitLossPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -150,6 +180,8 @@ export default function OwnerProfitLossPage() {
       return;
     }
     setFormError('');
+    setError('');
+    setFeedback('');
     setBusy(true);
     try {
       await api.createExpense(salonId, {
@@ -164,6 +196,7 @@ export default function OwnerProfitLossPage() {
       setNotes('');
       setExpenseDate(todayISO);
       setExpenseModalOpen(false);
+      setFeedback('Expense recorded.');
       await loadData();
     } catch (err) {
       setFormError(err?.detail || 'Could not save expense.');
@@ -174,8 +207,11 @@ export default function OwnerProfitLossPage() {
 
   const handleDeleteExpense = async (expenseId) => {
     setBusy(true);
+    setError('');
+    setFeedback('');
     try {
       await api.deleteExpense(salonId, expenseId);
+      setFeedback('Expense deleted.');
       await loadData();
     } catch (err) {
       setError(err?.detail || 'Could not delete expense.');
@@ -214,7 +250,7 @@ export default function OwnerProfitLossPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${shop.slug}-profit-loss-${period}.csv`;
+    link.download = `${salonSlug}-profit-loss-${period}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -240,6 +276,20 @@ export default function OwnerProfitLossPage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {ownedSalons.length > 1 && (
+              <select
+                value={selectedSalonId || ''}
+                onChange={(e) => setSelectedSalonId(Number(e.target.value))}
+                aria-label="Select salon"
+                className="hidden md:block rounded-full bg-white/10 border border-gold/40 px-3 py-1.5 text-xs font-semibold text-ivory focus:outline-none"
+              >
+                {ownedSalons.map((s) => (
+                  <option key={s.id} value={s.id} className="text-forest bg-white">
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <Link
               to="/owner/dashboard"
               className="inline-flex items-center gap-1.5 rounded-full border border-ivory/25 px-3 py-2 text-xs font-medium text-ivory hover:border-gold hover:text-gold transition-colors"
@@ -338,6 +388,28 @@ export default function OwnerProfitLossPage() {
           })}
         </div>
 
+        {feedback && (
+          <div className="flex items-center gap-2 rounded-2xl bg-forest text-ivory px-4 py-3 text-xs">
+            <span>{feedback}</span>
+          </div>
+        )}
+        {ownedSalons.length > 1 && (
+          <div className="md:hidden">
+            <label htmlFor="mobile-pnl-salon-select" className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-forest/70 mb-1">
+              Active Salon
+            </label>
+            <select
+              id="mobile-pnl-salon-select"
+              value={selectedSalonId || ''}
+              onChange={(e) => setSelectedSalonId(Number(e.target.value))}
+              className="w-full rounded-xl border border-forest/20 bg-white px-3.5 py-2.5 text-xs font-semibold text-forest"
+            >
+              {ownedSalons.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
         {error && (
           <div className="flex items-center gap-2 rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs text-amber-950">
             <AlertCircle className="h-4 w-4 shrink-0" />

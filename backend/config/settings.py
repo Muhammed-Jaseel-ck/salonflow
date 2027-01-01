@@ -255,6 +255,23 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
 }
 
+# In-memory short-TTL cache for hot public read endpoints (catalog & daily summary)
+import sys
+
+_RUNNING_TESTS = "pytest" in sys.modules or "test" in sys.argv
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "salonflow-public-cache",
+    }
+}
+PUBLIC_CACHE_TTL = (
+    0 if _RUNNING_TESTS else int(os.environ.get("PUBLIC_CACHE_TTL", "60"))
+)
+SUMMARY_CACHE_TTL = (
+    0 if _RUNNING_TESTS else int(os.environ.get("SUMMARY_CACHE_TTL", "15"))
+)
+
 # Pluggable Notifications Configuration
 NOTIFICATION_PROVIDER = os.environ.get("NOTIFICATION_PROVIDER", "console")
 NOTIFICATION_WEBHOOK_URL = os.environ.get("NOTIFICATION_WEBHOOK_URL", "")

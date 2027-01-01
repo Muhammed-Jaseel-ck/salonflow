@@ -5,6 +5,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common.audit import log_audit_event
+from apps.common.cache import (
+    bump_public_cache,
+    get_public_cached,
+    make_public_cache_key,
+    set_public_cached,
+)
 from apps.common.exceptions import SalonFlowAPIException
 from apps.common.permissions import (
     get_authorized_salon_or_404,
@@ -30,6 +36,15 @@ class SalonListCreateView(APIView):
 
     def get(self, request):
         mine = request.query_params.get("mine", "").lower() in ("1", "true", "yes")
+        city = request.query_params.get("city")
+        search = request.query_params.get("search")
+        cache_key = None
+        if not mine:
+            cache_key = make_public_cache_key("salons_list", city or "", search or "")
+            cached = get_public_cached(cache_key)
+            if cached is not None:
+                return Response(cached)
+
         if mine and request.user.is_authenticated:
             if is_super_admin(request.user):
                 qs = Salon.objects.select_related("owner").all()
@@ -42,19 +57,21 @@ class SalonListCreateView(APIView):
                 is_active=True,
             )
 
-        city = request.query_params.get("city")
         if city:
             qs = qs.filter(city__icontains=city)
-        search = request.query_params.get("search")
         if search:
             qs = qs.filter(name__icontains=search)
 
-        return Response(SalonPublicSerializer(qs, many=True).data)
+        data = SalonPublicSerializer(qs, many=True).data
+        if cache_key is not None:
+            set_public_cached(cache_key, data)
+        return Response(data)
 
     def post(self, request):
         serializer = SalonCreateSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         salon = serializer.save()
+        bump_public_cache()
         log_audit_event(
             actor=request.user,
             salon=salon,
@@ -74,6 +91,14 @@ class SalonDetailView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request, id_or_slug):
+        is_anon_public = not (request.user and request.user.is_authenticated)
+        cache_key = None
+        if is_anon_public:
+            cache_key = make_public_cache_key("salon_detail", id_or_slug)
+            cached = get_public_cached(cache_key)
+            if cached is not None:
+                return Response(cached)
+
         salon = resolve_salon_by_id_or_slug(id_or_slug)
         if salon.approval_status != Salon.ApprovalStatus.APPROVED or not salon.is_active:
             if not user_is_salon_member(request.user, salon.id):
@@ -82,7 +107,10 @@ class SalonDetailView(APIView):
                     code="not_found",
                     status_code=status.HTTP_404_NOT_FOUND,
                 )
-        return Response(SalonPublicSerializer(salon).data)
+        data = SalonPublicSerializer(salon).data
+        if cache_key is not None:
+            set_public_cached(cache_key, data)
+        return Response(data)
 
     def patch(self, request, id_or_slug):
         salon = get_authorized_salon_or_404(request.user, id_or_slug, require_owner=True)
@@ -96,6 +124,7 @@ class SalonDetailView(APIView):
         serializer = SalonUpdateSerializer(salon, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_public_cache()
         log_audit_event(
             actor=request.user,
             salon=salon,

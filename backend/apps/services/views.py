@@ -7,6 +7,12 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import StaffProfile
 from apps.common.audit import log_audit_event
+from apps.common.cache import (
+    bump_public_cache,
+    get_public_cached,
+    make_public_cache_key,
+    set_public_cached,
+)
 from apps.common.exceptions import SalonFlowAPIException
 from apps.common.permissions import (
     get_authorized_salon_or_404,
@@ -37,6 +43,15 @@ class ServiceListCreateView(APIView):
                 detail="salon_id or salon_slug query parameter is required.",
                 code="missing_salon_id",
             )
+        category = request.query_params.get("category")
+        is_anon_public = not (request.user and request.user.is_authenticated)
+        cache_key = None
+        if is_anon_public:
+            cache_key = make_public_cache_key("services_list", salon_ref, category or "all")
+            cached = get_public_cached(cache_key)
+            if cached is not None:
+                return Response(cached)
+
         salon = resolve_salon_by_id_or_slug(salon_ref)
         is_owner = user_is_salon_owner(request.user, salon.id)
         if not is_owner and (
@@ -57,11 +72,13 @@ class ServiceListCreateView(APIView):
         if not include_inactive:
             qs = qs.filter(is_active=True)
 
-        category = request.query_params.get("category")
         if category and category != "all":
             qs = qs.filter(category=category)
 
-        return Response(ServiceSerializer(qs, many=True).data)
+        data = ServiceSerializer(qs, many=True).data
+        if cache_key is not None:
+            set_public_cached(cache_key, data)
+        return Response(data)
 
     def post(self, request):
         salon_id = request.data.get("salon_id")
@@ -102,6 +119,7 @@ class ServiceListCreateView(APIView):
             },
             request=request,
         )
+        bump_public_cache()
         return Response(ServiceSerializer(service).data, status=status.HTTP_201_CREATED)
 
 
@@ -125,6 +143,7 @@ class ServiceDetailView(APIView):
         serializer = ServiceSerializer(service, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_public_cache()
 
         log_audit_event(
             actor=request.user,
@@ -148,6 +167,7 @@ class ServiceDetailView(APIView):
         before = {"name": service.name, "is_active": service.is_active}
         service.is_active = False
         service.save(update_fields=["is_active", "updated_at"])
+        bump_public_cache()
         log_audit_event(
             actor=request.user,
             salon=service.salon,

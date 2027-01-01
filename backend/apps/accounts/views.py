@@ -20,6 +20,12 @@ from apps.accounts.serializers import (
     UserProfileSerializer,
 )
 from apps.common.audit import log_audit_event
+from apps.common.cache import (
+    bump_public_cache,
+    get_public_cached,
+    make_public_cache_key,
+    set_public_cached,
+)
 from apps.common.exceptions import SalonFlowAPIException
 from apps.common.permissions import (
     get_authorized_salon_or_404,
@@ -130,6 +136,14 @@ class StaffListCreateView(APIView):
                 code="missing_salon_id",
             )
 
+        is_anon_public = not (request.user and request.user.is_authenticated)
+        cache_key = None
+        if is_anon_public:
+            cache_key = make_public_cache_key("staff_list", salon_ref)
+            cached = get_public_cached(cache_key)
+            if cached is not None:
+                return Response(cached)
+
         salon = resolve_salon_by_id_or_slug(salon_ref)
         is_owner = user_is_salon_owner(request.user, salon.id)
         if not is_owner and (
@@ -148,7 +162,10 @@ class StaffListCreateView(APIView):
             qs = qs.filter(is_active=True)
 
         serializer_cls = StaffManagementSerializer if is_owner else StaffPublicSerializer
-        return Response(serializer_cls(qs, many=True).data)
+        data = serializer_cls(qs, many=True).data
+        if cache_key is not None:
+            set_public_cached(cache_key, data)
+        return Response(data)
 
     def post(self, request):
         salon_id = request.data.get("salon_id")
@@ -162,6 +179,7 @@ class StaffListCreateView(APIView):
         serializer = StaffCreateSerializer(data=request.data, context={"salon": salon})
         serializer.is_valid(raise_exception=True)
         staff = serializer.save()
+        bump_public_cache()
 
         log_audit_event(
             actor=request.user,
@@ -256,6 +274,7 @@ class StaffDetailView(APIView):
                 },
                 request=request,
             )
+            bump_public_cache()
 
         return Response(StaffManagementSerializer(staff).data)
 
@@ -265,6 +284,7 @@ class StaffDetailView(APIView):
         staff.is_active = False
         staff.booking_eligible = False
         staff.save(update_fields=["is_active", "booking_eligible"])
+        bump_public_cache()
         SalonMembership.objects.filter(user=staff.user, salon=staff.salon).update(
             is_active=False
         )

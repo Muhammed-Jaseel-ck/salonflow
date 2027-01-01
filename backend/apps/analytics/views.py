@@ -1,5 +1,6 @@
 from datetime import date as date_type
 
+from django.conf import settings
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -13,6 +14,12 @@ from apps.analytics.serializers import AuditLogSerializer, SalonExpenseSerialize
 from apps.analytics.services import build_daily_summary, build_profit_loss_report
 from apps.appointments.models import Appointment
 from apps.common.audit import log_audit_event
+from apps.common.cache import (
+    bump_public_cache,
+    get_public_cached,
+    make_public_cache_key,
+    set_public_cached,
+)
 from apps.common.exceptions import SalonFlowAPIException
 from apps.common.models import AuditLog
 from apps.common.permissions import (
@@ -42,6 +49,23 @@ class SalonDailySummaryView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, id_or_slug):
+        target_date = _parse_optional_date(request.query_params.get("date"), "date")
+        service_id = request.query_params.get("service_id")
+        staff_id = request.query_params.get("staff_id")
+        is_anon_public = not (request.user and request.user.is_authenticated)
+        cache_key = None
+        if is_anon_public:
+            cache_key = make_public_cache_key(
+                "daily_summary",
+                id_or_slug,
+                target_date.isoformat() if target_date else "today",
+                service_id or "",
+                staff_id or "",
+            )
+            cached = get_public_cached(cache_key)
+            if cached is not None:
+                return Response(cached)
+
         salon = resolve_salon_by_id_or_slug(id_or_slug)
         if (
             salon.approval_status != Salon.ApprovalStatus.APPROVED or not salon.is_active
@@ -52,16 +76,18 @@ class SalonDailySummaryView(APIView):
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
-        target_date = _parse_optional_date(request.query_params.get("date"), "date")
-        service_id = request.query_params.get("service_id")
-        staff_id = request.query_params.get("staff_id")
-
         summary = build_daily_summary(
             salon=salon,
             date_obj=target_date,
             service_id=int(service_id) if service_id and str(service_id).isdigit() else None,
             staff_id=int(staff_id) if staff_id and str(staff_id).isdigit() else None,
         )
+        if cache_key is not None:
+            set_public_cached(
+                cache_key,
+                summary,
+                ttl=getattr(settings, "SUMMARY_CACHE_TTL", 15),
+            )
         return Response(summary)
 
 
@@ -200,6 +226,7 @@ class AdminSalonApproveView(APIView):
         salon.approval_status = Salon.ApprovalStatus.APPROVED
         salon.is_active = True
         salon.save(update_fields=["approval_status", "is_active", "updated_at"])
+        bump_public_cache()
 
         log_audit_event(
             actor=request.user,
@@ -223,6 +250,7 @@ class AdminSalonRejectView(APIView):
         reason = str(request.data.get("reason", "")).strip()
         salon.approval_status = Salon.ApprovalStatus.REJECTED
         salon.save(update_fields=["approval_status", "updated_at"])
+        bump_public_cache()
 
         log_audit_event(
             actor=request.user,
